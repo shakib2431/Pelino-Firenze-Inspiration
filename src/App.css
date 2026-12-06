@@ -100,17 +100,14 @@ img { display: block; width: 100%; }
 .product-card h3 { margin: 14px 0 6px; font-family: Georgia, serif; font-size: 16px; font-weight: 400; }
 .price { margin: 0; color: #71685e; font-size: 12px; }
 
-.collection-grid { max-width: 1320px; margin: auto; display: grid; grid-template-columns: repeat(12, 1fr); grid-auto-rows: 290px; gap: 16px; }
-.collection-card { position: relative; overflow: hidden; }
-.collection-1 { grid-column: span 7; grid-row: span 2; }
-.collection-2, .collection-3 { grid-column: span 5; }
-.collection-4 { grid-column: span 6; }
-.collection-5 { grid-column: span 6; }
+.collection-grid { max-width: 1320px; margin: auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: 240px; gap: 16px; }
+.collection-card { position: relative; grid-column: span 2; overflow: hidden; background: var(--cream); }
+.collection-4 { grid-column: 2 / span 2; }
+.collection-5 { grid-column: 4 / span 2; }
 .collection-card img { height: 100%; object-fit: cover; transition: transform .8s ease; }
-.collection-card:hover img { transform: scale(1.025); }
-.collection-overlay { position: absolute; inset: auto 0 0; padding: 28px; color: white; background: linear-gradient(transparent, rgba(20,16,12,.58)); }
-.collection-overlay h3 { margin: 0 0 8px; font-family: Georgia, serif; font-size: 26px; font-weight: 400; }
-.collection-overlay span { display: flex; align-items: center; gap: 7px; font-size: 9px; letter-spacing: 1.5px; }
+.collection-card:hover img { transform: scale(1.02); }
+.collection-overlay { position: absolute; inset: auto 0 0; padding: 24px; color: white; background: linear-gradient(0deg, rgba(20,16,12,.62), transparent); }
+.collection-overlay h3 { margin: 0; font-family: Georgia, serif; font-size: 23px; font-weight: 400; }
 
 .gifting-section { min-height: 680px; display: grid; grid-template-columns: minmax(400px,44%) minmax(0,56%); background: #e6ded0; }
 .gifting-copy { display: flex; flex-direction: column; justify-content: center; padding: 76px clamp(36px,7vw,112px); }
@@ -262,9 +259,11 @@ img { display: block; width: 100%; }
   .product-grid { grid-template-columns: repeat(2,1fr); gap: 10px; }
   .product-image { height: 280px; }
   .quick-view { display: none; }
-  .collection-grid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 290px; }
-  .collection-card { grid-column: span 1; grid-row: span 1; }
-  .collection-1 { grid-column: span 2; }
+  .collection-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 170px; gap: 12px; }
+  .collection-card, .collection-1, .collection-4 { grid-column: span 2; grid-row: auto; }
+  .collection-5 { grid-column: 2 / span 2; }
+  .collection-overlay { padding: 16px; }
+  .collection-overlay h3 { font-size: 19px; }
   .gifting-section { grid-template-columns: 1fr; }
   .gifting-copy { min-height: 0; padding: 56px 24px; }
   .gifting-copy h2 { max-width: 400px; font-size: 46px; }
@@ -301,10 +300,19 @@ img { display: block; width: 100%; }
   .category-image { aspect-ratio: 1/1.18; }
   .product-image { height: 235px; }
   .product-card h3 { font-size: 14px; }
-  .collection-grid { grid-auto-rows: 230px; }
-  .gifting-copy h2 { font-size: 42px; }
-  .gifting-links a { min-height: 64px; }
-  .gift-link-copy small { max-width: 250px; line-height: 1.4; }
+  .collection-grid { grid-auto-rows: 140px; gap: 10px; }
+  .collection-overlay { padding: 12px; }
+  .collection-overlay h3 { font-size: 16px; }
+  .gifting-copy { padding: 38px 22px 34px; }
+  .gifting-copy .eyebrow { margin-bottom: 12px; }
+  .gifting-copy h2 { max-width: 340px; margin-bottom: 12px; font-size: 40px; }
+  .gifting-intro { max-width: 320px; font-size: 14px; line-height: 1.55; }
+  .gifting-links { margin-top: 22px; }
+  .gifting-links a { min-height: 52px; grid-template-columns: minmax(0,1fr) 18px; gap: 10px; }
+  .gift-number, .gift-link-copy small { display: none; }
+  .gift-link-copy { gap: 0; }
+  .gift-link-copy strong { font-size: 16px; }
+  .gifting-cta { min-height: 44px; margin-top: 18px; }
   .store-card h2 { font-size: 36px; }
   .benefits-section { gap: 26px 0; }
   .footer-main { grid-template-columns: 1fr 1fr; }

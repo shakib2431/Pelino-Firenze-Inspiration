@@ -350,7 +350,7 @@ function App() {
             ].map(([title, photo], index) => (
               <a className={`collection-card collection-${index + 1}`} href={`/collections/${title === 'Travel Collection' ? 'travel' : title === "Men's Collection" ? 'men' : title === "Women's Collection" ? 'women' : 'collections'}`} key={title} onClick={(event) => { event.preventDefault(); navigate(`/collections/${title === 'Travel Collection' ? 'travel' : title === "Men's Collection" ? 'men' : title === "Women's Collection" ? 'women' : 'collections'}`) }}>
                 <img src={imageUrl(photo, 1000)} alt={title} loading="lazy" />
-                <div className="collection-overlay"><h3>{title}</h3><span>DISCOVER <ArrowRight size={14} /></span></div>
+                <div className="collection-overlay"><h3>{title}</h3></div>
               </a>
             ))}
           </div>
@@ -360,7 +360,7 @@ function App() {
           <div className="gifting-copy">
             <p className="eyebrow">THE PELINO GIFTING EDIT</p>
             <h2>Give something they’ll keep close.</h2>
-            <p className="gifting-intro">Thoughtful accessories for milestones, small gestures and all the moments in between.</p>
+            <p className="gifting-intro">Considered pieces for milestones, gestures and everyday moments.</p>
             <div className="gifting-links">
               {[
                 ['01', 'Gifts for Him', 'Everyday pieces, thoughtfully chosen.', '/collections/men'],
