@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowRight, ChevronDown, ChevronRight, Heart, Menu, Search, ShoppingBag,
-  UserRound, X, Gem, Sparkles, BriefcaseBusiness, Gift,
+  UserRound, X, Gem, Ruler, BriefcaseBusiness, Gift,
   Plus, Minus,
 } from 'lucide-react'
 import { brand, campaignImageUrl, categories, heroSlides, imageUrl, swatchColors } from './data/site'
@@ -400,17 +400,20 @@ function App() {
         </section>
 
         <section className="store-section">
-          <img src={imageUrl('photo-1441986300917-64674bd600d8', 1400)} alt="Elegant PELINO FIRENZA showroom experience" loading="lazy" />
+          <picture>
+            <source media="(max-width: 820px)" srcSet={campaignImageUrl('35989689', 900, 1100)} />
+            <img src={campaignImageUrl('35989689', 1800, 1000)} alt="Leather bags and accessories displayed in a boutique" loading="lazy" />
+          </picture>
           <div className="store-card">
-            <p className="eyebrow">THE BRAND EXPERIENCE</p>
-            <h2>A Space to Discover</h2>
-            <p>Explore our considered collections and experience craftsmanship in person.</p>
-            <a className="text-link" href="#footer">FIND A STORE <ArrowRight size={15} /></a>
+            <p className="eyebrow">THE LEATHER COLLECTION</p>
+            <h2>A piece for every journey.</h2>
+            <p>Discover leather bags and everyday essentials, made to move with you.</p>
+            <a className="text-link" href="/collections/all" onClick={(event) => { event.preventDefault(); navigate('/collections/all') }}>SHOP ALL BAGS <ArrowRight size={15} /></a>
           </div>
         </section>
 
         <section className="story-section" id="story">
-          <div className="story-image"><img src={imageUrl('photo-1495555961986-6d4c1ecb7be3', 1200)} alt="Leather craftsmanship" loading="lazy" /></div>
+          <div className="story-image"><img src={campaignImageUrl('4452603', 1200, 900)} alt="Leather wallet being stitched by hand on a craft table" loading="lazy" /></div>
           <div className="story-copy">
             <p className="eyebrow">OUR STORY</p>
             <h2>Crafted to Become Timeless.</h2>
@@ -422,7 +425,7 @@ function App() {
         <section className="benefits-section" aria-label="The PELINO FIRENZA difference">
           {[
             [Gem, 'CONSIDERED MATERIALS', 'Refined textures and thoughtful finishes.'],
-            [Sparkles, 'TIMELESS DESIGN', 'Clean silhouettes with lasting appeal.'],
+            [Ruler, 'TIMELESS DESIGN', 'Clean silhouettes with lasting appeal.'],
             [BriefcaseBusiness, 'EVERYDAY FUNCTION', 'Thoughtful details for modern routines.'],
             [Gift, 'THE GIFTING EDIT', 'Pieces for personal and meaningful moments.'],
             [Heart, 'THE PELINO FEEL', 'Warm neutrals with a quietly distinctive finish.'],
@@ -527,6 +530,12 @@ function App() {
           </aside>
         </>
       )}
+
+      <div className="site-snow" aria-hidden="true">
+        {Array.from({ length: 12 }, (_, flakeIndex) => (
+          <span className="site-snowflake" key={flakeIndex}>❄</span>
+        ))}
+      </div>
     </>
   )
 }

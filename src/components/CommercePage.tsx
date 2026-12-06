@@ -59,10 +59,9 @@ function ProductCard({ product, navigate, wishlist, setWishlist }: {
   )
 }
 
-function ListingPage({ products, title, copy, navigate, wishlist, setWishlist }: {
+function ListingPage({ products, title, navigate, wishlist, setWishlist }: {
   products: CatalogProduct[]
   title: string
-  copy: string
   navigate: Props['navigate']
   wishlist: string[]
   setWishlist: Props['setWishlist']
@@ -70,7 +69,7 @@ function ListingPage({ products, title, copy, navigate, wishlist, setWishlist }:
   const [sort, setSort] = useState('popular')
   const [category, setCategory] = useState('')
   const [color, setColor] = useState('')
-  const [columns, setColumns] = useState(4)
+  const [columns, setColumns] = useState(3)
   const [page, setPage] = useState(1)
   const pageSize = 8
   const availableColors = [...new Set(products.flatMap((product) => product.colors))]
@@ -91,9 +90,8 @@ function ListingPage({ products, title, copy, navigate, wishlist, setWishlist }:
   const shown = filtered.slice((page - 1) * pageSize, page * pageSize)
 
   return (
-    <div className="commerce-page">
-      <nav className="breadcrumbs"><button onClick={() => navigate('/')}>Home</button><ChevronRight size={14} /><span>{title}</span></nav>
-      <PageTitle eyebrow="PELINO FIRENZA COLLECTION" title={title} copy={`${copy} Catalogue names and details are illustrative until verified product information is supplied.`} />
+    <div className="commerce-page listing-page">
+      <PageTitle title={title} />
       <div className="listing-toolbar">
         <div className="grid-view-options" role="group" aria-label="Product grid density">
           <button type="button" className={columns === 2 ? 'selected' : ''} aria-label="Two columns" aria-pressed={columns === 2} onClick={() => setColumns(2)}><Grid2X2 size={17} /></button>
@@ -388,7 +386,7 @@ export default function CommercePage(props: Props) {
       ? catalog
       : catalog.filter((product) => product.category === slug || product.tags.includes(slug) || product.collection.toLowerCase().replaceAll(' ', '-') === slug)
     const title = categoryLabels[slug] || (slug === 'all' ? 'Shop All' : slug.replaceAll('-', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()))
-    return <ListingPage products={products} title={title} copy="Explore thoughtfully designed pieces for every day and every journey." navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />
+    return <ListingPage products={products} title={title} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />
   }
   if (parts[0] === 'search') {
     const query = new URLSearchParams(search).get('q')?.trim() || ''
