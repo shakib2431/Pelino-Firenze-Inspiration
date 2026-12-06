@@ -15,7 +15,7 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 body { margin: 0; min-width: 320px; color: var(--ink); background: var(--ivory); font-family: "DM Sans", "Helvetica Neue", Arial, sans-serif; }
-button, input { font: inherit; }
+button, input { color: inherit; font: inherit; }
 button, a { cursor: pointer; }
 a { color: inherit; text-decoration: none; }
 img { display: block; width: 100%; }
