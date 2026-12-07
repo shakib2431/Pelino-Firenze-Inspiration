@@ -11,6 +11,7 @@ node_modules
 dist
 dist-ssr
 *.local
+/PELINO-FIRENZA.apk
 
 # Editor directories and files
 .vscode/*

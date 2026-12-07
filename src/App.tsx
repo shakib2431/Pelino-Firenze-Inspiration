@@ -204,7 +204,7 @@ function App() {
           <Menu size={22} strokeWidth={1.5} />
         </button>
         <a className="wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}>
-          <span>PELINO</span><span>FIRENZA</span>
+          <img className="brand-logo" src="/pelino-logo.png" alt="" />
         </a>
         <nav className="desktop-nav" aria-label="Primary navigation">
           {['Shop', 'Men', 'Women', 'Accessories', 'Travel', 'Collections', 'Sale', 'Best Sellers'].map((item) => (
@@ -453,7 +453,7 @@ function App() {
       <footer className="footer" id="footer">
         <div className="footer-main">
           <div className="footer-brand">
-            <a className="wordmark footer-wordmark" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }}><span>PELINO</span><span>FIRENZA</span></a>
+            <a className="wordmark footer-wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}><img className="brand-logo" src="/pelino-logo.png" alt="" /></a>
             <p>{brand.description}</p>
             <div className="socials">
               {[
@@ -508,7 +508,7 @@ function App() {
         <>
           <button className="drawer-backdrop" aria-label="Close menu" onClick={() => setMobileOpen(false)} />
           <aside className="mobile-drawer" role="dialog" aria-modal="true" aria-label="Mobile navigation">
-            <div className="drawer-header"><a className="wordmark" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }}><span>PELINO</span><span>FIRENZA</span></a><button aria-label="Close menu" onClick={() => setMobileOpen(false)}><X size={22} /></button></div>
+            <div className="drawer-header"><a className="wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}><img className="brand-logo" src="/pelino-logo.png" alt="" /></a><button aria-label="Close menu" onClick={() => setMobileOpen(false)}><X size={22} /></button></div>
             <button className="mobile-search" onClick={() => { setMobileOpen(false); setSearchOpen(true) }}><Search size={18} /> Search</button>
             <nav className="mobile-nav">
               {[
