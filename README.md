@@ -13,11 +13,23 @@ npm run build
 
 ## Storefront data and integrations
 
-- `src/data/catalog.ts` contains preview catalogue entries. Replace names, descriptions, materials, variants, images, availability, and prices with verified brand data before accepting orders.
+- `src/data/catalog.ts` is the source for the initial Supabase catalogue migration. The existing entries, attributes, variants, and image URLs are preview data; replace them with verified brand information before accepting real orders.
 - `src/data/site.ts` contains brand copy, contact placeholders, image URL construction, and the optional canonical site URL.
 - Homepage hero, category, and gifting imagery use Pexels stock photos as illustrative placeholders, not official PELINO FIRENZA product photography. Replace them with brand-approved images before launch.
 - Cart, wishlist, and recently viewed items use browser local storage. This is browser-local convenience state, not a server-side cart or account.
-- `src/services/commerce.ts` defines checkout, payment, shipping, and customer-auth provider interfaces. No provider or backend is configured.
-- Checkout intentionally does not create orders or accept payment. Account forms do not send or store credentials. Connect secure server-side services before enabling these flows.
+- `supabase/migrations` defines the catalogue, variants, inventory, customers, addresses, checkout sessions, orders, RLS policies and product-image storage bucket. Product images currently retain their existing remote URLs; no original brand image files were present to upload.
+- `src/services/catalog.ts` reads published products from Supabase. Without `VITE_SUPABASE_URL` and a public Supabase key, the storefront explicitly remains in preview mode.
+- Guest Checkout creates orders without registration or OTP. Magic Checkout uses Supabase phone OTP and retrieves saved addresses after verification. Both paths create orders through Edge Functions and reserve stock transactionally; service-role credentials stay server-side.
+- Prices and inventory in the migrated preview catalogue are intentionally unset/zero. Orders are rejected until each product has a verified `price_paise` and its variants have available stock. No prices or quantities have been invented.
+- No payment gateway, tax calculation, shipping integration, order tracking, admin dashboard or account order-history UI is included. Supabase Auth SMS delivery must be configured with a provider before Magic Checkout can send real OTPs.
+- Keep `.env.local` private and set only `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the frontend. Never place the service-role key in Vite, Vercel client variables or source control.
+- With the Supabase CLI authenticated and this project linked, apply the schema and deploy the functions:
+
+  ```powershell
+  npx supabase db push
+  npx supabase functions deploy --use-api --no-verify-jwt
+  ```
+
+- Configure the same two public Vite variables in Vercel before deploying the frontend. `--no-verify-jwt` is required for guest checkout; the functions validate authenticated Magic Checkout requests themselves and keep database writes behind server-only RPC calls.
 - `public/robots.txt` allows crawlers. Configure a production domain and verified catalogue before publishing canonical URLs, sitemap entries, or product structured data.
 - Contact and business information must be supplied by the brand; no reference-store contact details are included.

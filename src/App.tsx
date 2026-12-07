@@ -7,6 +7,8 @@ import {
 import { brand, campaignImageUrl, categories, heroSlides, imageUrl, swatchColors } from './data/site'
 import { catalog, productBySlug } from './data/catalog'
 import CommercePage, { type CartLine } from './components/CommercePage'
+import { loadCatalog } from './services/catalog'
+import { supabase } from './services/supabase'
 import './App.css'
 
 const announcements = [
@@ -42,9 +44,14 @@ function readCart(): CartLine[] {
     if (!Array.isArray(saved)) throw new Error('Stored cart has an invalid shape.')
     return saved.filter((line): line is CartLine => {
       if (!line || typeof line !== 'object') return false
-      const product = catalog.find((item) => item.id === line.productId)
-      return Boolean(product && Number.isInteger(line.quantity) && line.quantity > 0 &&
-        product.colors.includes(line.color) && product.sizes.includes(line.size))
+      const candidate = line as Record<string, unknown>
+      return typeof candidate.productId === 'string'
+        && typeof candidate.color === 'string'
+        && typeof candidate.size === 'string'
+        && typeof candidate.quantity === 'number'
+        && Number.isInteger(candidate.quantity)
+        && candidate.quantity > 0
+        && candidate.quantity <= 50
     })
   } catch (error) {
     console.warn('Saved shopping bag could not be read.', error)
@@ -56,7 +63,7 @@ function readProductIds(key: string): string[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(key) || '[]')
     if (!Array.isArray(saved)) throw new Error(`Stored ${key} data has an invalid shape.`)
-    return saved.filter((id): id is string => typeof id === 'string' && catalog.some((product) => product.id === id))
+    return saved.filter((id): id is string => typeof id === 'string')
   } catch (error) {
     console.warn(`Saved ${key} data could not be read.`, error)
     return []
@@ -66,6 +73,9 @@ function readProductIds(key: string): string[] {
 function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
   const [currentSearch, setCurrentSearch] = useState(window.location.search)
+  const [storeProducts, setStoreProducts] = useState(catalog)
+  const [catalogSource, setCatalogSource] = useState<'preview' | 'supabase'>('preview')
+  const [catalogError, setCatalogError] = useState('')
   const [cart, setCart] = useState<CartLine[]>(readCart)
   const [wishlist, setWishlist] = useState<string[]>(() => readProductIds('pelino-wishlist'))
   const [recentlyViewed, setRecentlyViewed] = useState<string[]>(() => {
@@ -87,8 +97,38 @@ function App() {
   const [newsletterMessage, setNewsletterMessage] = useState('')
 
   useEffect(() => {
+    let active = true
+    loadCatalog()
+      .then(({ products, source }) => {
+        if (!active) return
+        setStoreProducts(products)
+        setCatalogSource(source)
+        setCatalogError('')
+        if (source === 'supabase') {
+          const productIds = new Set(products.map((product) => product.id))
+          setWishlist((current) => current.filter((id) => productIds.has(id)))
+          setRecentlyViewed((current) => current.filter((id) => productIds.has(id)))
+          setCart((current) => current.filter((line) => {
+            const product = products.find((item) => item.id === line.productId)
+            return Boolean(product && product.colors.includes(line.color) && product.sizes.includes(line.size))
+          }))
+        }
+      })
+      .catch((error: unknown) => {
+        console.error('Live product catalogue could not be loaded.', error)
+        if (!active) return
+        setCatalogError(error instanceof Error
+          ? error.message
+          : 'The live product catalogue could not be loaded.')
+      })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
     const slug = currentPath.split('/')[2]
-    const product = currentPath.startsWith('/products/') && slug ? productBySlug(slug) : undefined
+    const product = currentPath.startsWith('/products/') && slug
+      ? storeProducts.find((item) => item.slug === slug)
+      : undefined
     const query = new URLSearchParams(currentSearch).get('q')
     const pageTitle = product
       ? `${product.name} | ${brand.name}`
@@ -111,10 +151,12 @@ function App() {
     } else {
       canonical?.remove()
     }
-  }, [currentPath, currentSearch])
+  }, [currentPath, currentSearch, storeProducts])
 
   const navigate = (path: string) => {
-    const product = path.startsWith('/products/') ? productBySlug(path.split('/')[2] || '') : undefined
+    const product = path.startsWith('/products/')
+      ? storeProducts.find((item) => item.slug === path.split('/')[2])
+      : undefined
     if (product) setRecentlyViewed((current) => [product.id, ...current.filter((id) => id !== product.id)].slice(0, 6))
     window.history.pushState({}, '', path)
     setCurrentPath(window.location.pathname)
@@ -131,13 +173,13 @@ function App() {
       setCurrentPath(window.location.pathname)
       setCurrentSearch(window.location.search)
       const product = window.location.pathname.startsWith('/products/')
-        ? productBySlug(window.location.pathname.split('/')[2] || '')
+        ? storeProducts.find((item) => item.slug === window.location.pathname.split('/')[2])
         : undefined
       if (product) setRecentlyViewed((current) => [product.id, ...current.filter((id) => id !== product.id)].slice(0, 6))
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [])
+  }, [storeProducts])
 
   useEffect(() => { try { localStorage.setItem('pelino-cart', JSON.stringify(cart)) } catch (error) { console.warn('Shopping bag could not be saved.', error) } }, [cart])
   useEffect(() => { try { localStorage.setItem('pelino-wishlist', JSON.stringify(wishlist)) } catch (error) { console.warn('Wishlist could not be saved.', error) } }, [wishlist])
@@ -193,11 +235,19 @@ function App() {
     setNewsletterMessage('Newsletter signup is not connected yet. Your email was not sent or stored.')
   }
 
+  const checkoutReady = Boolean(supabase && catalogSource === 'supabase' && !catalogError)
+  const catalogNotice = catalogError
+    ? 'The live catalogue is unavailable. Preview products are shown and checkout is disabled.'
+    : !supabase
+      ? 'Preview mode: Supabase is not configured, so checkout is disabled.'
+      : ''
+
   return (
     <>
       <div className="announcement" role="region" aria-label="Announcements">
         <p key={announcement}>{announcements[announcement]}</p>
       </div>
+      {catalogNotice && <div className="storefront-status" role="status">{catalogNotice}</div>}
 
       <header className="header">
         <button className="icon-button mobile-only" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
@@ -319,7 +369,7 @@ function App() {
           </div>
           <div className="loved-products">
             <div className="product-grid">
-              {catalog.slice(0, 4).map((product) => (
+              {storeProducts.slice(0, 4).map((product) => (
                 <article className="product-card" key={product.name}>
                   <div className="product-image">
                     <button className="product-image-link" onClick={() => navigate(`/products/${product.slug}`)} aria-label={`View ${product.name}`}><img src={product.images[0]} alt={product.name} loading="lazy" /></button>
@@ -448,7 +498,7 @@ function App() {
           )}
           {!subscribed && newsletterMessage && <p className="success-message" role="status">{newsletterMessage}</p>}
         </section>
-      </main> : <CommercePage path={currentPath} search={currentSearch} navigate={navigate} cart={cart} wishlist={wishlist} setCart={setCart} setWishlist={setWishlist} recentlyViewed={recentlyViewed} />}
+      </main> : <CommercePage path={currentPath} search={currentSearch} navigate={navigate} cart={cart} wishlist={wishlist} setCart={setCart} setWishlist={setWishlist} recentlyViewed={recentlyViewed} products={storeProducts} checkoutReady={checkoutReady} catalogNotice={catalogNotice} />}
 
       <footer className="footer" id="footer">
         <div className="footer-main">
@@ -487,7 +537,7 @@ function App() {
             <p className="eyebrow">SEARCH PELINO FIRENZA</p>
             <form className="search-input-wrap" onSubmit={(event) => { event.preventDefault(); navigate(`/search?q=${encodeURIComponent(searchQuery)}`) }}><Search size={22} /><input autoFocus placeholder="What are you looking for?" aria-label="Search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} /><button type="button" onClick={() => setSearchQuery('')}>CLEAR</button><button type="submit" className="search-submit">SEARCH</button></form>
             <div className="suggested"><p>{searchQuery.trim() ? 'SUGGESTED PRODUCTS' : 'POPULAR SEARCHES'}</p>{searchQuery.trim()
-              ? catalog.filter((product) => `${product.name} ${product.category} ${product.collection} ${product.tags.join(' ')}`.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 5).map((product) => <button key={product.id} onClick={() => navigate(`/products/${product.slug}`)}>{product.name}</button>)
+              ? storeProducts.filter((product) => `${product.name} ${product.category} ${product.collection} ${product.tags.join(' ')}`.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 5).map((product) => <button key={product.id} onClick={() => navigate(`/products/${product.slug}`)}>{product.name}</button>)
               : ['Shoulder Bags','Wallets','Laptop Bags','Travel','New Arrivals'].map((item)=><button key={item} onClick={() => navigate(`/search?q=${encodeURIComponent(item)}`)}>{item}</button>)}</div>
           </div>
         </div>
@@ -498,7 +548,7 @@ function App() {
           <button className="drawer-backdrop" aria-label="Close cart" onClick={() => setCartOpen(false)} />
           <aside className="cart-drawer" role="dialog" aria-modal="true" aria-label="Shopping bag">
             <div className="drawer-header"><h2>Shopping Bag <span>({cart.reduce((sum, item) => sum + item.quantity, 0)})</span></h2><button aria-label="Close cart" onClick={() => setCartOpen(false)}><X size={22} /></button></div>
-            {cart.length ? <div className="drawer-cart-content">{cart.map((line, index) => { const product = catalog.find((item) => item.id === line.productId); return product ? <div className="drawer-cart-line" key={`${line.productId}-${index}`}><img src={product.images[0]} alt="" /><div><strong>{product.name}</strong><span>{line.color} · Qty {line.quantity}</span><span>Price to be announced</span></div><button aria-label={`Remove ${product.name}`} onClick={() => setCart(cart.filter((_, lineIndex) => lineIndex !== index))}><X size={16}/></button></div> : null })}<p className="drawer-note">Prices and availability will be confirmed before orders are enabled.</p><button className="primary-button full-button" onClick={() => navigate('/cart')}>VIEW BAG</button><button className="continue-link" onClick={() => navigate('/collections/all')}>CONTINUE SHOPPING</button></div>
+            {cart.length ? <div className="drawer-cart-content">{cart.map((line, index) => { const product = storeProducts.find((item) => item.id === line.productId); return product ? <div className="drawer-cart-line" key={`${line.productId}-${index}`}><img src={product.images[0]} alt="" /><div><strong>{product.name}</strong><span>{line.color} · Qty {line.quantity}</span><span>{product.price === null ? 'Price to be announced' : `₹${(product.price / 100).toLocaleString('en-IN')}`}</span></div><button aria-label={`Remove ${product.name}`} onClick={() => setCart(cart.filter((_, lineIndex) => lineIndex !== index))}><X size={16}/></button></div> : null })}<p className="drawer-note">Prices and availability will be confirmed before orders are enabled.</p><button className="primary-button full-button" onClick={() => navigate('/cart')}>VIEW BAG</button><button className="continue-link" onClick={() => navigate('/collections/all')}>CONTINUE SHOPPING</button></div>
               : <div className="empty-cart"><ShoppingBag size={38} strokeWidth={1} /><h3>Your bag is empty</h3><p>Discover accessories designed for every journey.</p><button onClick={() => navigate('/collections/all')}>CONTINUE SHOPPING</button></div>}
           </aside>
         </>

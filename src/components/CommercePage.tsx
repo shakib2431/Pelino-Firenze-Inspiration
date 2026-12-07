@@ -3,11 +3,22 @@ import {
   ArrowLeft, ArrowRight, Check, ChevronRight, Grid2X2, Grid3X3, Heart, List, Minus, Plus,
   Search, ShoppingBag, X, ZoomIn,
 } from 'lucide-react'
-import { catalog, categoryLabels, productBySlug, type CatalogProduct } from '../data/catalog'
+import { categoryLabels, type CatalogProduct } from '../data/catalog'
 import { swatchColors } from '../data/site'
-import { submitOrder, type OrderSubmission } from '../services/commerce'
+import {
+  normalizePhoneNumber,
+  requestMagicCode,
+  startCheckoutSession,
+  submitOrder,
+  verifyMagicCode,
+  type CheckoutMode,
+  type CheckoutSession,
+  type OrderSubmission,
+  type SavedAddress,
+} from '../services/commerce'
 
 export type CartLine = { productId: string; quantity: number; color: string; size: string }
+type CheckoutForm = Pick<OrderSubmission, 'email' | 'phone' | 'fullName' | 'address' | 'addressLine2' | 'city' | 'state' | 'pinCode'>
 
 type Props = {
   path: string
@@ -18,6 +29,9 @@ type Props = {
   recentlyViewed: string[]
   setCart: (cart: CartLine[]) => void
   setWishlist: (wishlist: string[]) => void
+  products: CatalogProduct[]
+  checkoutReady: boolean
+  catalogNotice: string
 }
 
 const money = (value: number | null) => value === null
@@ -164,8 +178,9 @@ function ListingPage({ products, title, navigate, wishlist, setWishlist }: {
   )
 }
 
-function ProductPage({ product, navigate, cart, setCart, wishlist, setWishlist, recentlyViewed }: {
+function ProductPage({ product, products, navigate, cart, setCart, wishlist, setWishlist, recentlyViewed }: {
   product: CatalogProduct
+  products: CatalogProduct[]
   navigate: Props['navigate']
   cart: CartLine[]
   setCart: Props['setCart']
@@ -239,19 +254,19 @@ function ProductPage({ product, navigate, cart, setCart, wishlist, setWishlist, 
           <details className="product-accordion"><summary>Delivery & returns</summary><p>Delivery estimates and return terms will be published when fulfilment is configured.</p></details>
         </div>
       </div>
-      <section className="related-section"><PageTitle eyebrow="MORE TO DISCOVER" title="You may also like" level={2} /><div className="catalog-grid">{catalog.filter((item) => item.id !== product.id).slice(0, 4).map((item) => <ProductCard key={item.id} product={item} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />)}</div></section>
-      <section className="related-section"><PageTitle eyebrow="PICK UP WHERE YOU LEFT OFF" title="Recently viewed" level={2} /><div className="catalog-grid">{recentlyViewed.map((id) => catalog.find((item) => item.id === id)).filter((item): item is CatalogProduct => Boolean(item)).map((item) => <ProductCard key={item.id} product={item} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />)}</div></section>
+      <section className="related-section"><PageTitle eyebrow="MORE TO DISCOVER" title="You may also like" level={2} /><div className="catalog-grid">{products.filter((item) => item.id !== product.id).slice(0, 4).map((item) => <ProductCard key={item.id} product={item} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />)}</div></section>
+      <section className="related-section"><PageTitle eyebrow="PICK UP WHERE YOU LEFT OFF" title="Recently viewed" level={2} /><div className="catalog-grid">{recentlyViewed.map((id) => products.find((item) => item.id === id)).filter((item): item is CatalogProduct => Boolean(item)).map((item) => <ProductCard key={item.id} product={item} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />)}</div></section>
       <section className="reviews-section"><PageTitle eyebrow="COMMUNITY" title="Reviews" level={2} copy="Verified ratings and customer reviews will appear when order and review services are connected." /><p>Reviews are not available for preview catalogue items.</p></section>
       {zoomOpen && <div className="image-zoom" role="dialog" aria-modal="true" aria-label="Product image zoom" onClick={() => setZoomOpen(false)}><button aria-label="Close zoom"><X size={24} /></button><img src={product.images[imageIndex]} alt={product.name} /></div>}
     </div>
   )
 }
 
-function CartPage({ cart, setCart, navigate }: Pick<Props, 'cart' | 'setCart' | 'navigate'>) {
+function CartPage({ cart, setCart, navigate, products }: Pick<Props, 'cart' | 'setCart' | 'navigate' | 'products'>) {
   const [coupon, setCoupon] = useState('')
   const [couponMessage, setCouponMessage] = useState('')
   const updateLine = (index: number, quantity: number) => setCart(cart.map((line, i) => i === index ? { ...line, quantity } : line).filter((line) => line.quantity > 0))
-  const lookup = (id: string) => catalog.find((product) => product.id === id)
+  const lookup = (id: string) => products.find((product) => product.id === id)
   const validLines = cart.map((line) => ({ line, product: lookup(line.productId) })).filter((item): item is { line: CartLine; product: CatalogProduct } => Boolean(item.product))
   const totalItems = cart.reduce((total, item) => total + item.quantity, 0)
   const updateVariant = (index: number, patch: Partial<Pick<CartLine, 'color' | 'size'>>) => {
@@ -284,41 +299,184 @@ function CartPage({ cart, setCart, navigate }: Pick<Props, 'cart' | 'setCart' | 
   </div>
 }
 
-function CheckoutPage({ cart, navigate }: Pick<Props, 'cart' | 'navigate'>) {
-  const [form, setForm] = useState<OrderSubmission>({ email: '', phone: '', fullName: '', address: '', city: '', state: '', pinCode: '' })
-  const [billingSame, setBillingSame] = useState(true)
+function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalogNotice }: Pick<Props, 'cart' | 'setCart' | 'navigate' | 'products' | 'checkoutReady' | 'catalogNotice'>) {
+  const [form, setForm] = useState<CheckoutForm>({ email: '', phone: '', fullName: '', address: '', addressLine2: '', city: '', state: '', pinCode: '' })
+  const [mode, setMode] = useState<CheckoutMode>('guest')
+  const [checkoutSession, setCheckoutSession] = useState<CheckoutSession | null>(null)
+  const [otpCode, setOtpCode] = useState('')
+  const [otpSent, setOtpSent] = useState(false)
+  const [phoneVerified, setPhoneVerified] = useState(false)
+  const [addresses, setAddresses] = useState<SavedAddress[]>([])
+  const [savedAddressId, setSavedAddressId] = useState('')
+  const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
-  const update = (key: keyof OrderSubmission, value: string) => setForm((current) => ({ ...current, [key]: value }))
+  const update = (key: keyof CheckoutForm, value: string) => {
+    setForm((current) => ({ ...current, [key]: value }))
+    if (savedAddressId && key !== 'email' && key !== 'phone') setSavedAddressId('')
+  }
+
+  const sendCode = async () => {
+    setMessage('')
+    setBusy(true)
+    try {
+      const phone = normalizePhoneNumber(form.phone)
+      setForm((current) => ({ ...current, phone }))
+      await requestMagicCode(phone)
+      setOtpSent(true)
+      setPhoneVerified(false)
+      setAddresses([])
+      setSavedAddressId('')
+      setMessage('A verification code has been sent to your mobile.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'A verification code could not be sent.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const verifyCode = async () => {
+    setMessage('')
+    setBusy(true)
+    try {
+      const phone = normalizePhoneNumber(form.phone)
+      const details = await verifyMagicCode(phone, otpCode)
+      setPhoneVerified(true)
+      setAddresses(details.addresses)
+      setForm((current) => ({
+        ...current,
+        phone,
+        fullName: details.customer?.fullName || current.fullName,
+        email: details.customer?.email || current.email,
+      }))
+      const defaultAddress = details.addresses.find((address) => address.isDefault) ?? details.addresses[0]
+      if (defaultAddress) {
+        setSavedAddressId(defaultAddress.id)
+        setForm((current) => ({
+          ...current,
+          phone,
+          fullName: details.customer?.fullName || defaultAddress.recipientName || current.fullName,
+          email: details.customer?.email || current.email,
+          address: defaultAddress.line1,
+          addressLine2: defaultAddress.line2 || '',
+          city: defaultAddress.city,
+          state: defaultAddress.state,
+          pinCode: defaultAddress.postalCode,
+        }))
+      }
+      setMessage(details.addresses.length
+        ? 'Mobile verified. Your saved delivery details are ready.'
+        : 'Mobile verified. Enter your delivery details to continue.')
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Mobile verification failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const selectAddress = (addressId: string) => {
+    setSavedAddressId(addressId)
+    const address = addresses.find((item) => item.id === addressId)
+    if (!address) return
+    setForm((current) => ({
+      ...current,
+      fullName: address.recipientName || current.fullName,
+      address: address.line1,
+      addressLine2: address.line2 || '',
+      city: address.city,
+      state: address.state,
+      pinCode: address.postalCode,
+    }))
+  }
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
     setMessage('')
+    if (!checkoutReady) {
+      setMessage(catalogNotice || 'Checkout is not ready. Please try again in a moment.')
+      return
+    }
+    if (!cart.length) {
+      setMessage('Your shopping bag is empty.')
+      return
+    }
+    if (mode === 'magic' && !phoneVerified) {
+      setMessage('Verify your mobile number before placing this order.')
+      return
+    }
+
+    setBusy(true)
     try {
-      await submitOrder(form)
-      setMessage('Order submitted.')
+      const session = checkoutSession ?? await startCheckoutSession(mode)
+      setCheckoutSession(session)
+      const result = await submitOrder({
+        ...form,
+        flow: mode,
+        sessionId: session.sessionId,
+        sessionToken: session.token,
+        phone: normalizePhoneNumber(form.phone),
+        savedAddressId: savedAddressId || null,
+        items: cart,
+      })
+      setCart([])
+      navigate(`/order-confirmation?number=${encodeURIComponent(result.orderNumber)}`)
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Order placement could not be completed.')
+      const errorMessage = error instanceof Error ? error.message : 'Order placement could not be completed.'
+      if (errorMessage.includes('session expired') || errorMessage.includes('session is invalid')) {
+        setCheckoutSession(null)
+      }
+      setMessage(errorMessage)
+    } finally {
+      setBusy(false)
     }
   }
-  const fields: [keyof OrderSubmission, string, string][] = [
-    ['email', 'Email address', 'email'], ['phone', 'Mobile number', 'tel'],
-    ['fullName', 'Full name', 'text'], ['address', 'Address', 'text'],
-    ['city', 'City', 'text'], ['state', 'State', 'text'], ['pinCode', 'PIN code', 'text'],
+  const fields: { key: keyof CheckoutForm; label: string; type: string; wide?: boolean; autoComplete?: string }[] = [
+    { key: 'email', label: 'Email address', type: 'email', autoComplete: 'email' },
+    { key: 'fullName', label: 'Full name', type: 'text', autoComplete: 'name' },
+    { key: 'address', label: 'Street address', type: 'text', wide: true, autoComplete: 'address-line1' },
+    { key: 'addressLine2', label: 'Apartment, suite, etc. (optional)', type: 'text', wide: true, autoComplete: 'address-line2' },
+    { key: 'city', label: 'City', type: 'text', autoComplete: 'address-level2' },
+    { key: 'state', label: 'State', type: 'text', autoComplete: 'address-level1' },
+    { key: 'pinCode', label: 'PIN code', type: 'text', autoComplete: 'postal-code' },
   ]
+  if (mode === 'guest') fields.splice(1, 0, { key: 'phone', label: 'Mobile number', type: 'tel', autoComplete: 'tel' })
+
+  const productLines = cart.map((line) => ({
+    line,
+    product: products.find((item) => item.id === line.productId),
+  })).filter((item): item is { line: CartLine; product: CatalogProduct } => Boolean(item.product))
+  const pricesConfigured = productLines.length === cart.length
+    && productLines.every(({ product }) => product.price !== null)
+  const subtotal = pricesConfigured
+    ? productLines.reduce((sum, { line, product }) => sum + (product.price ?? 0) * line.quantity, 0)
+    : null
+
   return <div className="commerce-page">
     <nav className="breadcrumbs"><button onClick={() => navigate('/')}>Home</button><ChevronRight size={14} /><button onClick={() => navigate('/cart')}>Shopping bag</button><ChevronRight size={14} /><span>Checkout</span></nav>
-    <PageTitle eyebrow="SECURE CHECKOUT" title="Delivery details" copy="Guest checkout is available. You do not need an account to continue." />
+    <PageTitle eyebrow="SECURE CHECKOUT" title="Delivery details" copy="Choose Magic Checkout for saved details after mobile verification, or continue as a guest." />
+    {!checkoutReady && <div className="notice-banner" role="status">{catalogNotice || 'Connecting securely to the live catalogue…'}</div>}
     {cart.length === 0 && <div className="notice-banner">Your shopping bag is empty. <button onClick={() => navigate('/collections/all')}>Browse the collection</button></div>}
     <form className="checkout-layout" onSubmit={submit}>
       <section className="checkout-form">
-        <h2>Contact & delivery address</h2><div className="checkout-fields">{fields.map(([key, label, type]) => <label key={key} className={key === 'address' ? 'field-wide' : ''}>{label}<input required type={type} inputMode={key === 'pinCode' ? 'numeric' : undefined} value={form[key]} onChange={(event) => update(key, event.target.value)} autoComplete={key === 'fullName' ? 'name' : key === 'email' ? 'email' : key === 'phone' ? 'tel' : undefined} /></label>)}</div>
-        <label className="billing-same"><input type="checkbox" checked={billingSame} onChange={(event) => setBillingSame(event.target.checked)} /> Billing address is the same as delivery</label>
-        {!billingSame && <fieldset className="billing-fields"><legend>Billing address</legend>{['Street address', 'City', 'State', 'PIN code'].map((label) => <label key={label}>{label}<input required /></label>)}</fieldset>}
-        <h2>Payment</h2><div className="payment-pending"><label><input type="radio" name="payment" disabled /> Online payment <span>Not configured</span></label><label><input type="radio" name="payment" disabled /> Cash on Delivery <span>Backend support required</span></label><p>Payment options will be enabled only when a secure payment or supported cash-on-delivery provider is configured.</p><span>Payment is not enabled. No payment will be collected.</span></div>
+        <div className="checkout-mode-options" role="group" aria-label="Checkout type">
+          <button type="button" className={mode === 'magic' ? 'active' : ''} aria-pressed={mode === 'magic'} onClick={() => { setMode('magic'); setCheckoutSession(null); setMessage(''); setPhoneVerified(false); setOtpSent(false); setAddresses([]); setSavedAddressId('') }}>MAGIC CHECKOUT</button>
+          <button type="button" className={mode === 'guest' ? 'active' : ''} aria-pressed={mode === 'guest'} onClick={() => { setMode('guest'); setCheckoutSession(null); setMessage(''); setPhoneVerified(false); setOtpSent(false); setAddresses([]); setSavedAddressId('') }}>GUEST CHECKOUT</button>
+        </div>
+        {mode === 'magic' && <section className="magic-otp-panel">
+          <p>Verify your mobile number to retrieve saved delivery details.</p>
+          <label>Mobile number<input type="tel" required autoComplete="tel" value={form.phone} readOnly={phoneVerified} onChange={(event) => update('phone', event.target.value)} /></label>
+          {!phoneVerified && <button type="button" className="secondary-button" disabled={busy} onClick={sendCode}>{otpSent ? 'RESEND CODE' : 'SEND VERIFICATION CODE'}</button>}
+          {otpSent && !phoneVerified && <div className="otp-entry"><label>6-digit verification code<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otpCode} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, ''))} /></label><button type="button" className="secondary-button" disabled={busy || otpCode.length !== 6} onClick={verifyCode}>VERIFY MOBILE</button></div>}
+          {phoneVerified && <p className="verified-message" role="status">Mobile number verified.</p>}
+        </section>}
+        <h2>Contact & delivery address</h2>
+        {mode === 'magic' && phoneVerified && addresses.length > 0 && <label className="saved-address-select">Saved delivery address<select value={savedAddressId} onChange={(event) => selectAddress(event.target.value)}><option value="">Enter a new address</option>{addresses.map((address) => <option value={address.id} key={address.id}>{address.recipientName} · {address.line1}, {address.city}{address.isDefault ? ' · Default' : ''}</option>)}</select></label>}
+        <div className="checkout-fields">{fields.map(({ key, label, type, wide, autoComplete }) => <label key={key} className={wide ? 'field-wide' : ''}>{label}<input required={key !== 'addressLine2'} type={type} inputMode={key === 'pinCode' ? 'numeric' : undefined} maxLength={key === 'pinCode' ? 6 : undefined} value={form[key]} onChange={(event) => update(key, event.target.value)} autoComplete={autoComplete} readOnly={key === 'phone' && mode === 'magic' && phoneVerified} /></label>)}</div>
+        <h2>Order placement</h2><div className="payment-pending"><p>Your order will be recorded securely. No payment is collected at this stage.</p><span>Shipping and taxes are not configured and are not included in the merchandise subtotal.</span></div>
         {message && <p className="form-message" role="alert">{message}</p>}
-        <button className="primary-button checkout-submit" type="submit">REVIEW ORDER <ArrowRight size={16} /></button>
+        <button className="primary-button checkout-submit" type="submit" disabled={!checkoutReady || busy || cart.length === 0 || (mode === 'magic' && !phoneVerified)}>{busy ? 'PLEASE WAIT…' : 'PLACE ORDER'} <ArrowRight size={16} /></button>
       </section>
-      <aside className="order-summary"><h2>Order Summary</h2>{cart.map((line) => { const product = catalog.find((item) => item.id === line.productId); return product ? <div className="summary-product" key={`${line.productId}-${line.color}-${line.size}`}><img src={product.images[0]} alt="" /><div><p>{product.name}</p><span>{line.color} · Qty {line.quantity}</span></div><span>{money(product.price)}</span></div> : null })}
-        <div className="summary-row"><span>Subtotal</span><span>To be confirmed</span></div><div className="summary-row"><span>Taxes & shipping</span><span>To be calculated</span></div><p className="summary-note">No order is created or payment taken by this preview checkout.</p>
+      <aside className="order-summary"><h2>Order Summary</h2>{productLines.map(({ line, product }) => <div className="summary-product" key={`${line.productId}-${line.color}-${line.size}`}><img src={product.images[0]} alt="" /><div><p>{product.name}</p><span>{line.color} · Qty {line.quantity}</span></div><span>{money(product.price)}</span></div>)}
+        <div className="summary-row"><span>Merchandise subtotal</span><span>{subtotal === null ? 'Price to be announced' : money(subtotal)}</span></div><div className="summary-row"><span>Shipping & taxes</span><span>Not included</span></div><p className="summary-note">Orders are accepted only after price and stock are verified. No payment is collected.</p>
       </aside>
     </form>
   </div>
@@ -328,8 +486,8 @@ const information: Record<string, { title: string; paragraphs: string[] }> = {
   about: { title: 'About PELINO FIRENZA', paragraphs: ['At PELINO FIRENZA, we believe exceptional accessories are defined by thoughtful design, refined materials and attention to every detail.', 'We are building a considered collection of timeless essentials for modern living. Product and company details will be updated as the brand catalogue is finalised.'] },
   contact: { title: 'Contact Us', paragraphs: ['Our customer care contact details are being configured.', 'Please check back soon for verified email, telephone and store information.'] },
   faq: { title: 'Frequently Asked Questions', paragraphs: ['When will orders open? We are preparing the catalogue and checkout experience.', 'How do I check delivery? PIN code estimates will be available after shipping services are configured.', 'Can I return an item? Return terms will be published before orders open.'] },
-  privacy: { title: 'Privacy Policy', paragraphs: ['This preview website does not create customer accounts or submit orders. Newsletter signup is a local demonstration only and does not send or retain your email.', 'A complete privacy notice will be published before customer data processing is enabled.'] },
-  terms: { title: 'Terms & Conditions', paragraphs: ['This website is a storefront preview. Product availability, prices and order placement are not yet configured.', 'The final terms of sale will be available before commerce is enabled.'] },
+  privacy: { title: 'Privacy Policy', paragraphs: ['Checkout stores the name, mobile number, email address, delivery address and order details needed to process an order. Magic Checkout uses mobile OTP verification through Supabase Auth; guest checkout does not require OTP or registration.', 'This notice is not a complete privacy policy. Before accepting public orders, publish verified business contact details, retention periods, data-subject rights and the applicable legal basis for processing.'] },
+  terms: { title: 'Terms & Conditions', paragraphs: ['Orders can be recorded only for products with verified prices and available inventory. No online payment, tax calculation or shipping service is currently connected.', 'Publish complete terms of sale, delivery charges, cancellation and return rules before accepting public orders.'] },
   shipping: { title: 'Shipping Policy', paragraphs: ['Shipping partners, delivery estimates and rates are not yet configured.', 'Verified shipping information will be provided before orders can be placed.'] },
   returns: { title: 'Returns & Refunds', paragraphs: ['Returns, exchanges and refunds are not yet available because order fulfilment has not been configured.', 'Full policy details will be published before commerce launches.'] },
   'leather-care': { title: 'Leather Care Guide', paragraphs: ['Keep leather away from prolonged moisture and direct heat. Wipe gently with a soft, dry cloth.', 'Always follow the care instructions supplied with the finished product. Product-specific care guidance will be added when materials are verified.'] },
@@ -338,19 +496,13 @@ const information: Record<string, { title: string; paragraphs: string[] }> = {
 }
 
 function AccountPage({ navigate }: { navigate: Props['navigate'] }) {
-  const [mode, setMode] = useState('login')
-  const [submitted, setSubmitted] = useState(false)
-  const titles: Record<string, string> = { login: 'Welcome back', register: 'Create an account', forgot: 'Reset your password' }
-  return <div className="commerce-page account-page"><PageTitle eyebrow="YOUR ACCOUNT" title={titles[mode]} copy="Customer accounts will be available when secure authentication is configured." />
-    <div className="account-card"><div className="account-tabs">{[['login','Log in'],['register','Create account'],['forgot','Forgot password']].map(([key,label])=><button className={mode === key ? 'active' : ''} key={key} onClick={()=>{setMode(key);setSubmitted(false)}}>{label}</button>)}</div>
-      {submitted ? <p className="form-message" role="status">Account services are not configured yet. No credentials were sent or stored.</p> : <form onSubmit={(event)=>{event.preventDefault();setSubmitted(true)}}>{mode === 'register' && <label>Full name<input required autoComplete="name" /></label>}<label>Email address<input type="email" required autoComplete="email" /></label>{mode !== 'forgot' && <label>Password<input type="password" required minLength={8} autoComplete={mode === 'register' ? 'new-password' : 'current-password'} /></label>}<button className="primary-button full-button" type="submit">{mode === 'login' ? 'LOG IN' : mode === 'register' ? 'CREATE ACCOUNT' : 'SEND RESET LINK'}</button></form>}
-      <p className="account-guest">Prefer not to create an account? <button onClick={()=>navigate('/checkout')}>Continue as a guest</button></p>
-    </div>
+  return <div className="commerce-page account-page"><PageTitle eyebrow="YOUR ACCOUNT" title="Your account" copy="No password or registration is needed for checkout." />
+    <div className="empty-state"><p>Returning customers can choose Magic Checkout and verify their mobile number to retrieve saved delivery details. Guest checkout remains available without OTP.</p><button className="primary-button" onClick={() => navigate('/checkout')}>CONTINUE TO CHECKOUT</button></div>
   </div>
 }
 
-function WishlistPage({ wishlist, setWishlist, navigate }: Pick<Props, 'wishlist' | 'setWishlist' | 'navigate'>) {
-  const items = catalog.filter((product) => wishlist.includes(product.id))
+function WishlistPage({ wishlist, setWishlist, navigate, products }: Pick<Props, 'wishlist' | 'setWishlist' | 'navigate' | 'products'>) {
+  const items = products.filter((product) => wishlist.includes(product.id))
   return <div className="commerce-page"><nav className="breadcrumbs"><button onClick={() => navigate('/')}>Home</button><ChevronRight size={14} /><span>Wishlist</span></nav><PageTitle eyebrow="SAVED FOR LATER" title="Your Wishlist" />
     {items.length ? <div className="catalog-grid">{items.map((product) => <ProductCard key={product.id} product={product} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />)}</div> : <div className="empty-state"><Heart size={35} /><h2>Your wishlist is empty</h2><p>Save the pieces you love and find them here.</p><button className="primary-button" onClick={() => navigate('/collections/all')}>EXPLORE THE COLLECTION</button></div>}
   </div>
@@ -359,7 +511,7 @@ function WishlistPage({ wishlist, setWishlist, navigate }: Pick<Props, 'wishlist
 function AccountOrdersPage({ path, navigate }: { path: string; navigate: Props['navigate'] }) {
   const isDetail = path.startsWith('/orders/')
   return <div className="commerce-page"><nav className="breadcrumbs"><button onClick={() => navigate('/')}>Home</button><ChevronRight size={14} /><span>Orders</span></nav><PageTitle eyebrow="YOUR ACCOUNT" title={isDetail ? 'Order details' : 'Order history'} />
-    <div className="empty-state"><ShoppingBag size={35} /><h2>Orders are not connected</h2><p>Order history and tracking become available when customer accounts and order services are configured. No orders have been created.</p>{isDetail && <div className="order-actions"><button disabled>Request cancellation</button><button disabled>Request a return</button><span>Order actions require a verified order service.</span></div>}<button className="primary-button" onClick={() => navigate('/account')}>ACCOUNT OPTIONS</button></div>
+    <div className="empty-state"><ShoppingBag size={35} /><h2>Order history is not available here yet</h2><p>Orders can be placed at checkout, but customer order history, tracking, cancellations and returns are not connected.</p>{isDetail && <div className="order-actions"><button disabled>Request cancellation</button><button disabled>Request a return</button><span>Order actions require a fulfilment service.</span></div>}<button className="primary-button" onClick={() => navigate('/checkout')}>CONTINUE SHOPPING</button></div>
   </div>
 }
 
@@ -373,33 +525,37 @@ function TrackOrderPage({ navigate }: { navigate: Props['navigate'] }) {
 
 export default function CommercePage(props: Props) {
   const { path, search, navigate, cart, setCart, wishlist, setWishlist } = props
+  const { products } = props
   const parts = path.split('/').filter(Boolean)
 
   if (parts[0] === 'products' && parts[1]) {
-    const product = productBySlug(parts[1])
-    return product ? <ProductPage product={product} navigate={navigate} cart={cart} setCart={setCart} wishlist={wishlist} setWishlist={setWishlist} recentlyViewed={props.recentlyViewed} /> : <NotFound navigate={navigate} />
+    const product = products.find((item) => item.slug === parts[1])
+    return product ? <ProductPage product={product} products={products} navigate={navigate} cart={cart} setCart={setCart} wishlist={wishlist} setWishlist={setWishlist} recentlyViewed={props.recentlyViewed} /> : <NotFound navigate={navigate} />
   }
   if (parts[0] === 'collections' || parts[0] === 'categories') {
     const slug = parts[1] || 'all'
     if (slug === 'sale') return <InfoPage slug="sale" navigate={navigate} />
     const products = slug === 'all' || slug === 'collections'
-      ? catalog
-      : catalog.filter((product) => product.category === slug || product.tags.includes(slug) || product.collection.toLowerCase().replaceAll(' ', '-') === slug)
+      ? props.products
+      : props.products.filter((product) => product.category === slug || product.tags.includes(slug) || product.collection.toLowerCase().replaceAll(' ', '-') === slug)
     const title = categoryLabels[slug] || (slug === 'all' ? 'Shop All' : slug.replaceAll('-', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()))
     return <ListingPage products={products} title={title} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />
   }
   if (parts[0] === 'search') {
     const query = new URLSearchParams(search).get('q')?.trim() || ''
-    const results = query ? catalog.filter((product) => `${product.name} ${product.category} ${product.collection} ${product.tags.join(' ')}`.toLowerCase().includes(query.toLowerCase())) : []
+    const results = query ? products.filter((product) => `${product.name} ${product.category} ${product.collection} ${product.tags.join(' ')}`.toLowerCase().includes(query.toLowerCase())) : []
     return <div className="commerce-page"><PageTitle eyebrow="SEARCH" title={query ? `Results for “${query}”` : 'Search'} copy={query ? `${results.length} matching pieces` : 'Enter a name, category or collection to explore.'} />
       <form className="results-search" onSubmit={(event) => { event.preventDefault(); const value = new FormData(event.currentTarget).get('q'); navigate(`/search?q=${encodeURIComponent(String(value || ''))}`) }}><Search size={18} /><input name="q" defaultValue={query} placeholder="Search collections and essentials" /><button>SEARCH</button></form>
       {results.length ? <div className="catalog-grid">{results.map((product) => <ProductCard key={product.id} product={product} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />)}</div> : query ? <div className="empty-state"><p>No matching products found.</p><button className="text-link" onClick={()=>navigate('/collections/all')}>BROWSE ALL PIECES</button></div> : <div className="search-suggestions"><span>Explore</span>{['Men','Women','Accessories','Travel'].map((item)=><button key={item} onClick={()=>navigate(`/collections/${item.toLowerCase()}`)}>{item}<ArrowRight size={14}/></button>)}</div>}
     </div>
   }
-  if (path === '/cart') return <CartPage cart={cart} setCart={setCart} navigate={navigate} />
-  if (path === '/checkout') return <CheckoutPage cart={cart} navigate={navigate} />
-  if (path === '/order-confirmation') return <div className="commerce-page"><PageTitle eyebrow="ORDER STATUS" title="No order has been placed" copy="Order placement is currently unavailable. No payment or order confirmation has been created." /><div className="empty-state"><button className="primary-button" onClick={() => navigate('/cart')}>RETURN TO YOUR BAG</button></div></div>
-  if (path === '/wishlist') return <WishlistPage wishlist={wishlist} setWishlist={setWishlist} navigate={navigate} />
+  if (path === '/cart') return <CartPage cart={cart} setCart={setCart} navigate={navigate} products={products} />
+  if (path === '/checkout') return <CheckoutPage cart={cart} setCart={setCart} navigate={navigate} products={products} checkoutReady={props.checkoutReady} catalogNotice={props.catalogNotice} />
+  if (path === '/order-confirmation') {
+    const orderNumber = new URLSearchParams(search).get('number')
+    return <div className="commerce-page"><PageTitle eyebrow="ORDER STATUS" title={orderNumber ? 'Your order has been placed' : 'No order has been placed'} copy={orderNumber ? `Order reference ${orderNumber}. No payment was collected.` : 'No order confirmation was found.'} /><div className="empty-state"><p>Payment, tax calculation and shipping are not configured. Customer care will need to confirm next steps.</p><button className="primary-button" onClick={() => navigate('/collections/all')}>CONTINUE SHOPPING</button></div></div>
+  }
+  if (path === '/wishlist') return <WishlistPage wishlist={wishlist} setWishlist={setWishlist} navigate={navigate} products={products} />
   if (path === '/account' || path.startsWith('/account/login') || path.startsWith('/account/register')) return <AccountPage navigate={navigate} />
   if (path.startsWith('/account/orders') || path.startsWith('/orders/')) return <AccountOrdersPage path={path} navigate={navigate} />
   if (path === '/track-order') return <TrackOrderPage navigate={navigate} />
