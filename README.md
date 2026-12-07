@@ -21,7 +21,9 @@ npm run build
 - `src/services/catalog.ts` reads published products from Supabase. Without `VITE_SUPABASE_URL` and a public Supabase key, the storefront explicitly remains in preview mode.
 - Guest Checkout creates orders without registration or OTP. Magic Checkout uses Supabase phone OTP and retrieves saved addresses after verification. Both paths create orders through Edge Functions and reserve stock transactionally; service-role credentials stay server-side.
 - Prices and inventory in the migrated preview catalogue are intentionally unset/zero. Orders are rejected until each product has a verified `price_paise` and its variants have available stock. No prices or quantities have been invented.
-- No payment gateway, tax calculation, shipping integration, order tracking, admin dashboard or account order-history UI is included. Supabase Auth SMS delivery must be configured with a provider before Magic Checkout can send real OTPs.
+- No payment gateway, tax calculation, shipping integration or customer order-history UI is included. Supabase Auth SMS delivery must be configured with a provider before Magic Checkout can send real OTPs.
+- The private admin panel is available at `/admin` and is not linked from the storefront. Admin access requires a verified Supabase Auth account for `Khanshakib0000@gmail.com`; the database enforces this allowlist through RLS. Admins can manage products, images, categories, collections, inventory and order status without exposing the service-role key.
+- The admin account must be provisioned and email-verified in Supabase Auth for the allowlisted address before sign-in. The `/admin` page has no public sign-up flow; an account with another email cannot access admin data even if it can sign in.
 - Keep `.env.local` private and set only `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the frontend. Never place the service-role key in Vite, Vercel client variables or source control.
 - With the Supabase CLI authenticated and this project linked, apply the schema and deploy the functions:
 

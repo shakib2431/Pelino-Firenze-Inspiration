@@ -7,6 +7,7 @@ import {
 import { brand, campaignImageUrl, categories, heroSlides, imageUrl, swatchColors } from './data/site'
 import { catalog, productBySlug } from './data/catalog'
 import CommercePage, { type CartLine } from './components/CommercePage'
+import AdminPage from './components/AdminPage'
 import { loadCatalog } from './services/catalog'
 import { supabase } from './services/supabase'
 import './App.css'
@@ -241,6 +242,10 @@ function App() {
     : !supabase
       ? 'Preview mode: Supabase is not configured, so checkout is disabled.'
       : ''
+
+  if (currentPath === '/admin' || currentPath.startsWith('/admin/')) {
+    return <AdminPage />
+  }
 
   return (
     <>
