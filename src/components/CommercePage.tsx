@@ -204,11 +204,14 @@ function ProductPage({ product, products, navigate, cart, setCart, wishlist, set
   const [added, setAdded] = useState(false)
   const saved = wishlist.includes(product.id)
 
-  const addItem = () => {
+  const addCurrentVariantToCart = () => {
     const found = cart.find((line) => line.productId === product.id && line.color === color && line.size === size)
     setCart(found
       ? cart.map((line) => line === found ? { ...line, quantity: line.quantity + quantity } : line)
       : [...cart, { productId: product.id, quantity, color, size }])
+  }
+  const addItem = () => {
+    addCurrentVariantToCart()
     setAdded(true)
     window.setTimeout(() => setAdded(false), 2400)
   }
@@ -254,7 +257,7 @@ function ProductPage({ product, products, navigate, cart, setCart, wishlist, set
             <button className="primary-button" onClick={addItem}>{added ? <><Check size={16} /> ADDED TO BAG</> : 'ADD TO BAG'}</button>
             <button className={`detail-wishlist${saved ? ' is-saved' : ''}`} aria-label={saved ? 'Remove from wishlist' : 'Add to wishlist'} onClick={() => setWishlist(saved ? wishlist.filter((id) => id !== product.id) : [...wishlist, product.id])}><Heart fill={saved ? 'currentColor' : 'none'} size={19} /></button>
           </div>
-          <button className="buy-button" onClick={() => navigate('/checkout')}>BUY NOW <ArrowRight size={16} /></button>
+          <button className="buy-button" onClick={() => { addCurrentVariantToCart(); navigate('/checkout') }}>BUY NOW <ArrowRight size={16} /></button>
           <form className="pin-checker" onSubmit={checkPin}><label htmlFor="pin-code">Check delivery availability</label><div><input id="pin-code" inputMode="numeric" maxLength={6} placeholder="6-digit PIN code" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))} /><button type="submit">CHECK</button></div>{pinMessage && <p role="status">{pinMessage}</p>}</form>
           <details className="product-accordion"><summary>Description & details</summary><p>{product.description}</p><p>{product.material}</p><p>Dimensions and care information to be confirmed.</p></details>
           <details className="product-accordion"><summary>Delivery & returns</summary><p>Delivery estimates and return terms will be published when fulfilment is configured.</p></details>
@@ -478,8 +481,9 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
         {mode === 'magic' && phoneVerified && addresses.length > 0 && <label className="saved-address-select">Saved delivery address<select value={savedAddressId} onChange={(event) => selectAddress(event.target.value)}><option value="">Enter a new address</option>{addresses.map((address) => <option value={address.id} key={address.id}>{address.recipientName} · {address.line1}, {address.city}{address.isDefault ? ' · Default' : ''}</option>)}</select></label>}
         <div className="checkout-fields">{fields.map(({ key, label, type, wide, autoComplete }) => <label key={key} className={wide ? 'field-wide' : ''}>{label}<input required={key !== 'addressLine2'} type={type} inputMode={key === 'pinCode' ? 'numeric' : undefined} maxLength={key === 'pinCode' ? 6 : undefined} value={form[key]} onChange={(event) => update(key, event.target.value)} autoComplete={autoComplete} readOnly={key === 'phone' && mode === 'magic' && phoneVerified} /></label>)}</div>
         <h2>Order placement</h2><div className="payment-pending"><p>Your order will be recorded securely. No payment is collected at this stage.</p><span>Shipping and taxes are not configured and are not included in the merchandise subtotal.</span></div>
+        {cart.length > 0 && subtotal === null && <p className="form-message" role="status">Checkout is unavailable until every item has a confirmed price and available stock.</p>}
         {message && <p className="form-message" role="alert">{message}</p>}
-        <button className="primary-button checkout-submit" type="submit" disabled={!checkoutReady || busy || cart.length === 0 || (mode === 'magic' && !phoneVerified)}>{busy ? 'PLEASE WAIT…' : 'PLACE ORDER'} <ArrowRight size={16} /></button>
+        <button className="primary-button checkout-submit" type="submit" disabled={!checkoutReady || busy || cart.length === 0 || subtotal === null || (mode === 'magic' && !phoneVerified)}>{busy ? 'PLEASE WAIT…' : 'PLACE ORDER'} <ArrowRight size={16} /></button>
       </section>
       <aside className="order-summary"><h2>Order Summary</h2>{productLines.map(({ line, product }) => <div className="summary-product" key={`${line.productId}-${line.color}-${line.size}`}><img src={product.images[0]} alt="" /><div><p>{product.name}</p><span>{line.color} · Qty {line.quantity}</span></div><span>{money(product.price)}</span></div>)}
         <div className="summary-row"><span>Merchandise subtotal</span><span>{subtotal === null ? 'Price to be announced' : money(subtotal)}</span></div><div className="summary-row"><span>Shipping & taxes</span><span>Not included</span></div><p className="summary-note">Orders are accepted only after price and stock are verified. No payment is collected.</p>
