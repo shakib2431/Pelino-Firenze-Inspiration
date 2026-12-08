@@ -8,7 +8,7 @@ import { supabase } from '../services/supabase'
 const ADMIN_EMAIL = 'khanshakib0000@gmail.com'
 
 type AdminSection = 'overview' | 'products' | 'inventory' | 'collections' | 'categories' | 'orders'
-type AccessState = 'checking' | 'login' | 'denied' | 'admin' | 'unavailable'
+type AccessState = 'checking' | 'login' | 'password-setup' | 'denied' | 'admin' | 'unavailable'
 
 type AdminCategory = {
   id: string
@@ -228,6 +228,7 @@ export default function AdminPage() {
   const [access, setAccess] = useState<AccessState>(supabase ? 'checking' : 'unavailable')
   const [section, setSection] = useState<AdminSection>('overview')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [messageIsError, setMessageIsError] = useState(false)
@@ -239,6 +240,12 @@ export default function AdminPage() {
   const [newCategory, setNewCategory] = useState('')
   const [collectionDrafts, setCollectionDrafts] = useState<Record<string, string>>({})
   const [stockDrafts, setStockDrafts] = useState<Record<string, string>>({})
+  const [passwordSetupRequired, setPasswordSetupRequired] = useState(() => {
+    const authType = new URLSearchParams(window.location.hash.slice(1)).get('type')
+    return new URLSearchParams(window.location.search).get('recovery') === '1'
+      || authType === 'invite'
+      || authType === 'recovery'
+  })
 
   const refreshData = useCallback(async () => {
     if (!supabase) throw new Error('Supabase is not configured for this deployment.')
@@ -286,6 +293,10 @@ export default function AdminPage() {
           if (active) setAccess('login')
           return
         }
+        if (passwordSetupRequired) {
+          if (active) setAccess('password-setup')
+          return
+        }
         const { data: isAdmin, error: adminError } = await supabase.rpc('is_store_admin')
         if (adminError) throw adminError
         if (!isAdmin) {
@@ -303,7 +314,7 @@ export default function AdminPage() {
       }
     })()
     return () => { active = false }
-  }, [refreshData])
+  }, [passwordSetupRequired, refreshData])
 
   const collections = useMemo(() => {
     const counts = new Map<string, number>()
@@ -344,6 +355,53 @@ export default function AdminPage() {
       notify('Secure admin access verified.')
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Admin sign-in failed.', true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const setAccountPassword = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!supabase) return
+    if (password.length < 12) {
+      notify('Choose a password with at least 12 characters.', true)
+      return
+    }
+    if (password !== confirmPassword) {
+      notify('The passwords do not match.', true)
+      return
+    }
+    setBusy(true)
+    notify('')
+    try {
+      const { error } = await supabase.auth.updateUser({ password })
+      if (error) throw error
+      window.history.replaceState({}, '', '/admin')
+      setPasswordSetupRequired(false)
+      setPassword('')
+      setConfirmPassword('')
+      const allowed = await verifyCurrentAdmin()
+      if (allowed) notify('Password saved. Admin access verified.')
+      else notify('Password saved, but this account is not on the store admin allowlist.', true)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'The password could not be saved.', true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const sendPasswordReset = async () => {
+    if (!supabase) return
+    setBusy(true)
+    notify('')
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(ADMIN_EMAIL, {
+        redirectTo: `${window.location.origin}/admin?recovery=1`,
+      })
+      if (error) throw error
+      notify('If the admin account is registered, a password setup link has been sent to its email.')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'A password setup link could not be sent.', true)
     } finally {
       setBusy(false)
     }
@@ -633,6 +691,24 @@ export default function AdminPage() {
     return <main className="admin-gate"><section className="admin-login-card"><ShieldCheck size={30} /><p>Checking secure admin access…</p></section></main>
   }
 
+  if (access === 'password-setup') {
+    return <main className="admin-gate">
+      <section className="admin-login-card">
+        <div className="admin-login-mark"><ShieldCheck size={25} /></div>
+        <p className="admin-eyebrow">SECURE YOUR ADMIN ACCOUNT</p>
+        <h1>Set your password</h1>
+        <p className="admin-login-copy">Choose a unique password for the verified admin account.</p>
+        {message && <p className={`admin-alert${messageIsError ? ' is-error' : ''}`} role={messageIsError ? 'alert' : 'status'}>{message}</p>}
+        <form className="admin-auth-form" onSubmit={setAccountPassword}>
+          <label>New password<input required type="password" autoComplete="new-password" minLength={12} value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+          <label>Confirm new password<input required type="password" autoComplete="new-password" minLength={12} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
+          <button className="admin-primary-button" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Set password securely'}</button>
+        </form>
+        <p className="admin-login-footnote">Use at least 12 characters. Your password is sent directly to Supabase Auth and is never shown in the storefront or chat.</p>
+      </section>
+    </main>
+  }
+
   if (access !== 'admin') {
     return <main className="admin-gate">
       <section className="admin-login-card">
@@ -648,6 +724,7 @@ export default function AdminPage() {
           <label>Password<input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
           <button className="admin-primary-button" type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Sign in securely'}</button>
         </form>
+        <button className="admin-mode-switch" type="button" disabled={busy} onClick={sendPasswordReset}>Email me a password setup link</button>
         {access === 'denied' && <button className="admin-mode-switch" type="button" onClick={signOut} disabled={busy}>Sign out of this account</button>}
         <p className="admin-login-footnote">Admin accounts are provisioned in Supabase Auth for this verified email only. Public self-registration is disabled; row-level security protects store data outside this page too.</p>
       </section>
