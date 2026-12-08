@@ -24,6 +24,7 @@ npm run build
 - No payment gateway, tax calculation, shipping integration or customer order-history UI is included. Supabase Auth SMS delivery must be configured with a provider before Magic Checkout can send real OTPs.
 - The private admin panel is available at `/admin` and is not linked from the storefront. Admin access requires a verified Supabase Auth account for `Khanshakib0000@gmail.com`; the database enforces this allowlist through RLS. Admins can manage products, images, categories, collections, inventory and order status without exposing the service-role key.
 - The admin account must be provisioned and email-verified in Supabase Auth for the allowlisted address before sign-in. The `/admin` page has no public sign-up flow; an account with another email cannot access admin data even if it can sign in.
+- Supabase Auth URL Configuration must use `https://pelino-firenze-inspiration.vercel.app` as the Site URL and allow `https://pelino-firenze-inspiration.vercel.app/admin*` as a redirect URL so admin password-reset links return to this site.
 - Keep `.env.local` private and set only `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for the frontend. Never place the service-role key in Vite, Vercel client variables or source control.
 - With the Supabase CLI authenticated and this project linked, apply the schema and deploy the functions:
 

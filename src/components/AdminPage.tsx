@@ -6,6 +6,7 @@ import {
 import { supabase } from '../services/supabase'
 
 const ADMIN_EMAIL = 'khanshakib0000@gmail.com'
+const ADMIN_RECOVERY_REDIRECT = 'https://pelino-firenze-inspiration.vercel.app/admin?recovery=1'
 
 type AdminSection = 'overview' | 'products' | 'inventory' | 'collections' | 'categories' | 'orders'
 type AccessState = 'checking' | 'login' | 'password-setup' | 'denied' | 'admin' | 'unavailable'
@@ -396,7 +397,7 @@ export default function AdminPage() {
     notify('')
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(ADMIN_EMAIL, {
-        redirectTo: `${window.location.origin}/admin?recovery=1`,
+        redirectTo: ADMIN_RECOVERY_REDIRECT,
       })
       if (error) throw error
       notify('If the admin account is registered, a password setup link has been sent to its email.')
