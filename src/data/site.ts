@@ -1,5 +1,5 @@
 export const brand = {
-  name: 'PELINO FIRENZA',
+  name: 'PELEINO FIRENZE',
   siteUrl: '',
   description: 'Timeless accessories, thoughtfully designed for modern living.',
   contactEmail: 'Contact details to be configured',
@@ -21,6 +21,21 @@ export const swatchColors: Record<string, string> = {
   Cognac: '#9a6748',
   Black: '#24211d',
   Olive: '#6e7353',
+}
+
+export function getSwatchColor(value: string): string | null {
+  const color = value.trim()
+  if (!color) return null
+
+  const namedColor = Object.entries(swatchColors)
+    .find(([name]) => name.toLowerCase() === color.toLowerCase())?.[1]
+  if (namedColor) return namedColor
+  if (typeof CSS !== 'undefined' && CSS.supports('color', color)) return color
+  return null
+}
+
+export function resolveSwatchColor(value: string): string {
+  return getSwatchColor(value) ?? '#d8d1c5'
 }
 
 export const heroSlides = [

@@ -1,4 +1,4 @@
-# PELINO FIRENZA
+# PELEINO FIRENZE
 
 Premium editorial storefront built with React, TypeScript, and Vite.
 
@@ -15,7 +15,7 @@ npm run build
 
 - `src/data/catalog.ts` is the source for the initial Supabase catalogue migration. The existing entries, attributes, variants, and image URLs are preview data; replace them with verified brand information before accepting real orders.
 - `src/data/site.ts` contains brand copy, contact placeholders, image URL construction, and the optional canonical site URL.
-- Homepage hero, category, and gifting imagery use Pexels stock photos as illustrative placeholders, not official PELINO FIRENZA product photography. Replace them with brand-approved images before launch.
+- Homepage hero, category, and gifting imagery use Pexels stock photos as illustrative placeholders, not official PELEINO FIRENZE product photography. Replace them with brand-approved images before launch.
 - Cart, wishlist, and recently viewed items use browser local storage. This is browser-local convenience state, not a server-side cart or account.
 - `supabase/migrations` defines the catalogue, variants, inventory, customers, addresses, checkout sessions, orders, RLS policies and product-image storage bucket. Product images currently retain their existing remote URLs; no original brand image files were present to upload.
 - `src/services/catalog.ts` reads published products from Supabase. Without `VITE_SUPABASE_URL` and a public Supabase key, the storefront explicitly remains in preview mode.

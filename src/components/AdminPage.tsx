@@ -3,6 +3,7 @@ import {
   ArrowLeft, Boxes, ChevronRight, ClipboardList, ImagePlus, Layers,
   LogOut, Package, Plus, ShieldCheck, X,
 } from 'lucide-react'
+import { getSwatchColor, resolveSwatchColor } from '../data/site'
 import { supabase } from '../services/supabase'
 
 const ADMIN_EMAIL = 'khanshakib0000@gmail.com'
@@ -36,6 +37,7 @@ type AdminProduct = {
   description: string
   material: string
   collection_name: string
+  collection_names: string[]
   tags: string[]
   images: string[]
   price_paise: number | null
@@ -90,7 +92,7 @@ type ProductDraft = {
   name: string
   description: string
   material: string
-  collection: string
+  collections: string[]
   tags: string
   images: string
   price: string
@@ -135,7 +137,7 @@ const emptyDraft = (categoryId: string): ProductDraft => ({
   name: '',
   description: '',
   material: '',
-  collection: '',
+  collections: [],
   tags: '',
   images: '',
   price: '',
@@ -148,6 +150,9 @@ const emptyDraft = (categoryId: string): ProductDraft => ({
 function ProductEditor({
   draft,
   categories,
+  collections,
+  colors,
+  sizes,
   busy,
   onChange,
   onSave,
@@ -156,14 +161,28 @@ function ProductEditor({
 }: {
   draft: ProductDraft
   categories: AdminCategory[]
+  collections: string[]
+  colors: string[]
+  sizes: string[]
   busy: boolean
   onChange: (draft: ProductDraft) => void
   onSave: (event: React.FormEvent<HTMLFormElement>) => void
   onCancel: () => void
   onUpload: (file: File) => void
 }) {
+  const [collectionInput, setCollectionInput] = useState('')
   const update = <K extends keyof ProductDraft>(key: K, value: ProductDraft[K]) => {
     onChange({ ...draft, [key]: value })
+  }
+  const addCollection = () => {
+    const collection = collectionInput.trim()
+    if (!collection) return
+    if (draft.collections.some((item) => item.toLowerCase() === collection.toLowerCase())) {
+      setCollectionInput('')
+      return
+    }
+    update('collections', [...draft.collections, collection])
+    setCollectionInput('')
   }
   const updateVariant = (index: number, key: keyof VariantDraft, value: string) => {
     const variants = draft.variants.map((variant, variantIndex) =>
@@ -191,7 +210,18 @@ function ProductEditor({
           <option value="">Select category</option>
           {categories.map((category) => <option value={category.id} key={category.id}>{category.name}</option>)}
         </select></label>
-        <label>Collection<input required value={draft.collection} onChange={(event) => update('collection', event.target.value)} placeholder="e.g. Firenze Essentials" /></label>
+        <div className="admin-collection-field">
+          <label htmlFor="admin-collection-input">Add a collection</label>
+          <div className="admin-collection-add">
+            <input id="admin-collection-input" list="admin-product-collections" value={collectionInput} onChange={(event) => setCollectionInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addCollection() } }} placeholder="Choose an existing collection or enter a new one" />
+            <button type="button" className="admin-outline-button" onClick={addCollection} disabled={!collectionInput.trim()}>Add</button>
+          </div>
+          <small>Select multiple existing collections or add a new name. A product needs at least one.</small>
+          <div className="admin-collection-chips">
+            {draft.collections.map((collection) => <span className="admin-collection-chip" key={collection}>{collection}<button type="button" aria-label={`Remove ${collection} collection`} onClick={() => update('collections', draft.collections.filter((item) => item !== collection))}><X size={13} /></button></span>)}
+          </div>
+          <datalist id="admin-product-collections">{collections.map((collection) => <option value={collection} key={collection} />)}</datalist>
+        </div>
         <label>Material<input required value={draft.material} onChange={(event) => update('material', event.target.value)} placeholder="e.g. Full-grain leather" /></label>
         <label>Price (INR)<input type="number" min="0.01" step="0.01" value={draft.price} onChange={(event) => update('price', event.target.value)} placeholder="Leave blank until verified" /></label>
         <label>Original price (INR)<input type="number" min="0.01" step="0.01" value={draft.originalPrice} onChange={(event) => update('originalPrice', event.target.value)} /></label>
@@ -209,16 +239,34 @@ function ProductEditor({
           <small>JPG, PNG or WebP; maximum 10 MB. Uploaded images are public product assets.</small>
         </label>
       </div>
-      <div className="admin-variants-heading"><h3>Variants & inventory</h3><button type="button" className="admin-outline-button" onClick={() => update('variants', [...draft.variants, { color: '', size: 'One Size', sku: '', stock: '0' }])}><Plus size={15} /> Add variant</button></div>
+      <div className="admin-variants-heading">
+        <div>
+          <h3>Variants & inventory</h3>
+          <p>One colour and one size per row. For Black/White in S/M, add Black/S, Black/M, White/S and White/M.</p>
+        </div>
+        <button type="button" className="admin-outline-button" onClick={() => update('variants', [...draft.variants, { color: '', size: '', sku: '', stock: '0' }])}><Plus size={15} /> Add variant row</button>
+      </div>
       <div className="admin-variant-list">
         {draft.variants.map((variant, index) => <div className="admin-variant-row" key={variant.id ?? `new-${index}`}>
-          <label>Colour<input required value={variant.color} onChange={(event) => updateVariant(index, 'color', event.target.value)} /></label>
-          <label>Size<input required value={variant.size} onChange={(event) => updateVariant(index, 'size', event.target.value)} /></label>
+          <label>Colour name or HEX
+            <div className="admin-colour-input">
+              <input required list="admin-product-colors" autoComplete="off" aria-invalid={Boolean(variant.color.trim()) && !getSwatchColor(variant.color)} aria-describedby={`admin-variant-color-help-${index}`} value={variant.color} onChange={(event) => updateVariant(index, 'color', event.target.value)} placeholder="e.g. Black or #24211D" />
+              <span className="admin-colour-swatch" aria-label={`Colour preview: ${variant.color || 'not set'}`} style={{ backgroundColor: resolveSwatchColor(variant.color) }} />
+            </div>
+            <small id={`admin-variant-color-help-${index}`} className={variant.color.trim() && !getSwatchColor(variant.color) ? 'admin-field-error' : undefined}>
+              {variant.color.trim() && !getSwatchColor(variant.color)
+                ? 'Enter one valid colour per row. Add another row for each additional colour.'
+                : 'Use one colour name or HEX value; add a row for each colour/size pair.'}
+            </small>
+          </label>
+          <label>Size<input required list="admin-product-sizes" autoComplete="off" value={variant.size} onChange={(event) => updateVariant(index, 'size', event.target.value)} placeholder="Choose or enter a size" /><small>Use one size per row; choose an existing size or type a new one.</small></label>
           <label>SKU<input value={variant.sku} onChange={(event) => updateVariant(index, 'sku', event.target.value)} /></label>
           <label>Stock<input required type="number" min="0" step="1" value={variant.stock} onChange={(event) => updateVariant(index, 'stock', event.target.value)} /></label>
           <button type="button" className="admin-icon-button" aria-label="Remove variant" disabled={draft.variants.length < 2} onClick={() => update('variants', draft.variants.filter((_, variantIndex) => variantIndex !== index))}><X size={16} /></button>
         </div>)}
       </div>
+      <datalist id="admin-product-colors">{colors.map((color) => <option value={color} key={color} />)}</datalist>
+      <datalist id="admin-product-sizes">{sizes.map((size) => <option value={size} key={size} />)}</datalist>
       <label className="admin-publish-toggle"><input type="checkbox" checked={draft.published} onChange={(event) => update('published', event.target.checked)} /> Publish this product on the storefront</label>
       <div className="admin-editor-actions"><button type="button" className="admin-outline-button" onClick={onCancel}>Cancel</button><button type="submit" className="admin-primary-button" disabled={busy || categories.length === 0}>{busy ? 'Saving…' : 'Save product'}</button></div>
     </form>
@@ -255,7 +303,7 @@ export default function AdminPage() {
         .select('id,slug,name,is_active,display_order')
         .order('display_order', { ascending: true }),
       supabase.from('products')
-        .select('id,category_id,slug,name,description,material,collection_name,tags,images,price_paise,original_price_paise,is_published,display_order,product_variants(id,color,size,sku,is_active,inventory(stock_on_hand,reserved_quantity))')
+        .select('id,category_id,slug,name,description,material,collection_name,collection_names,tags,images,price_paise,original_price_paise,is_published,display_order,product_variants(id,color,size,sku,is_active,inventory(stock_on_hand,reserved_quantity))')
         .order('display_order', { ascending: true }),
       supabase.from('orders')
         .select('id,order_number,status,payment_status,subtotal_paise,created_at,customer_snapshot,shipping_address,order_items(id,product_name,product_slug,color,size,quantity,unit_price_paise,line_total_paise)')
@@ -283,7 +331,7 @@ export default function AdminPage() {
   }, [refreshData])
 
   useEffect(() => {
-    document.title = 'Admin Studio | PELINO FIRENZA'
+    document.title = 'Admin Studio | PELEINO FIRENZE'
     if (!supabase) return
     let active = true
     void (async () => {
@@ -320,17 +368,27 @@ export default function AdminPage() {
   const collections = useMemo(() => {
     const counts = new Map<string, number>()
     for (const product of products) {
-      const collection = product.collection_name.trim()
-      if (collection) counts.set(collection, (counts.get(collection) ?? 0) + 1)
+      for (const collection of product.collection_names) {
+        const name = collection.trim()
+        if (name) counts.set(name, (counts.get(name) ?? 0) + 1)
+      }
     }
     return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b))
   }, [products])
+
+  const existingColors = useMemo(() => [...new Set(products.flatMap((product) =>
+    product.product_variants.filter((variant) => variant.is_active).map((variant) => variant.color.trim()).filter(Boolean),
+  ))].sort((a, b) => a.localeCompare(b)), [products])
+
+  const existingSizes = useMemo(() => [...new Set(products.flatMap((product) =>
+    product.product_variants.filter((variant) => variant.is_active).map((variant) => variant.size.trim()).filter(Boolean),
+  ))].sort((a, b) => a.localeCompare(b)), [products])
 
   const visibleProducts = useMemo(() => {
     const query = search.trim().toLowerCase()
     if (!query) return products
     return products.filter((product) =>
-      `${product.name} ${product.slug} ${product.collection_name} ${product.tags.join(' ')}`.toLowerCase().includes(query),
+      `${product.name} ${product.slug} ${product.collection_names.join(' ')} ${product.tags.join(' ')}`.toLowerCase().includes(query),
     )
   }, [products, search])
 
@@ -438,7 +496,7 @@ export default function AdminPage() {
       name: product.name,
       description: product.description,
       material: product.material,
-      collection: product.collection_name,
+      collections: [...product.collection_names],
       tags: product.tags.join(', '),
       images: product.images.join('\n'),
       price: product.price_paise === null ? '' : (product.price_paise / 100).toFixed(2),
@@ -462,6 +520,8 @@ export default function AdminPage() {
     notify('')
     try {
       if (!draft.categoryId) throw new Error('Choose a product category.')
+      const selectedCollections = [...new Map(draft.collections.map((name) => [name.trim().toLowerCase(), name.trim()])).values()].filter(Boolean)
+      if (!selectedCollections.length) throw new Error('Add at least one collection.')
       if (!draft.variants.length) throw new Error('Add at least one product variant.')
       const pricePaise = toPaise(draft.price, 'price')
       const originalPricePaise = toPaise(draft.originalPrice, 'original price')
@@ -470,11 +530,18 @@ export default function AdminPage() {
       }
       const displayOrder = Number(draft.displayOrder)
       if (!Number.isSafeInteger(displayOrder) || displayOrder < 0) throw new Error('Enter a valid display order.')
+      const combinations = new Set<string>()
       const variants = draft.variants.map((variant) => {
         const stock = Number(variant.stock)
         if (!variant.color.trim() || !variant.size.trim()) throw new Error('Each variant needs a colour and size.')
+        if (!getSwatchColor(variant.color)) throw new Error(`Use a colour name or valid CSS/HEX value for "${variant.color}".`)
         if (!Number.isSafeInteger(stock) || stock < 0) throw new Error('Variant stock must be a whole number at or above zero.')
-        return { ...variant, color: variant.color.trim(), size: variant.size.trim(), sku: variant.sku.trim(), stock }
+        const color = variant.color.trim()
+        const size = variant.size.trim()
+        const combination = `${color.toLowerCase()}\u0000${size.toLowerCase()}`
+        if (combinations.has(combination)) throw new Error(`The ${color} / ${size} combination is listed more than once.`)
+        combinations.add(combination)
+        return { ...variant, color, size, sku: variant.sku.trim(), stock }
       })
       const productPayload = {
         category_id: draft.categoryId,
@@ -482,7 +549,8 @@ export default function AdminPage() {
         name: draft.name.trim(),
         description: draft.description.trim(),
         material: draft.material.trim(),
-        collection_name: draft.collection.trim(),
+        collection_names: selectedCollections,
+        collection_name: selectedCollections[0],
         tags: draft.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
         images: draft.images.split(/\r?\n/).map((image) => image.trim()).filter(Boolean),
         price_paise: pricePaise,
@@ -630,9 +698,10 @@ export default function AdminPage() {
     setBusy(true)
     notify('')
     try {
-      const { error } = await supabase.from('products')
-        .update({ collection_name: nextName })
-        .eq('collection_name', currentName)
+      const { error } = await supabase.rpc('rename_product_collection', {
+        current_name: currentName,
+        next_name: nextName,
+      })
       if (error) throw error
       await refreshData()
       notify(`Collection renamed to ${nextName}.`)
@@ -754,7 +823,7 @@ export default function AdminPage() {
 
   return <div className="admin-shell">
     <aside className="admin-sidebar">
-      <a className="admin-brand" href="/"><span>PELINO FIRENZA</span><small>ADMIN STUDIO</small></a>
+      <a className="admin-brand" href="/" aria-label="PELEINO FIRENZE Admin Studio"><img src="/pelino-logo.png" alt="PELEINO FIRENZE" /><small>ADMIN STUDIO</small></a>
       <p className="admin-nav-label">WORKSPACE</p>
       <nav className="admin-nav" aria-label="Admin sections">
         {nav.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={section === id ? 'active' : ''} onClick={() => { setSection(id); setDraft(null) }}><Icon size={17} />{label}{id === 'orders' && placedOrders > 0 && <span>{placedOrders}</span>}</button>)}
@@ -782,12 +851,12 @@ export default function AdminPage() {
       </section>}
       {section === 'products' && <section className="admin-section">
         <div className="admin-panel-heading"><div><p className="admin-eyebrow">CATALOGUE</p><h2>Products</h2><p className="admin-subtitle">Edit product details, pricing, visibility, variants and stock.</p></div><button className="admin-primary-button" onClick={() => beginEdit()}><Plus size={16} /> Add product</button></div>
-        {draft && <ProductEditor draft={draft} categories={categories} busy={busy} onChange={setDraft} onSave={saveProduct} onCancel={() => setDraft(null)} onUpload={uploadImage} />}
+        {draft && <ProductEditor draft={draft} categories={categories} collections={collections.map(([name]) => name)} colors={existingColors} sizes={existingSizes} busy={busy} onChange={setDraft} onSave={saveProduct} onCancel={() => setDraft(null)} onUpload={uploadImage} />}
         <div className="admin-search"><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search products, collections or tags" aria-label="Search products" /><span>{visibleProducts.length} products</span></div>
         <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Product</th><th>Category</th><th>Collection</th><th>Price</th><th>Variants / stock</th><th>Status</th><th /></tr></thead><tbody>
           {visibleProducts.map((product) => {
             const stock = product.product_variants.reduce((sum, variant) => sum + (inventoryFor(variant)?.stock_on_hand ?? 0), 0)
-            return <tr key={product.id}><td className="admin-product-cell">{product.images[0] ? <img src={product.images[0]} alt="" /> : <span className="admin-product-placeholder"><Package size={18} /></span>}<div><strong>{product.name}</strong><small>/{product.slug}</small></div></td><td>{categories.find((category) => category.id === product.category_id)?.name ?? 'Unknown'}</td><td>{product.collection_name}</td><td>{formatMoney(product.price_paise)}</td><td>{product.product_variants.length} / {stock}</td><td><span className={`admin-status ${product.is_published ? 'published' : 'draft'}`}>{product.is_published ? 'Published' : 'Draft'}</span></td><td><button className="admin-outline-button compact" onClick={() => beginEdit(product)}>Edit</button></td></tr>
+            return <tr key={product.id}><td className="admin-product-cell">{product.images[0] ? <img src={product.images[0]} alt="" /> : <span className="admin-product-placeholder"><Package size={18} /></span>}<div><strong>{product.name}</strong><small>/{product.slug}</small></div></td><td>{categories.find((category) => category.id === product.category_id)?.name ?? 'Unknown'}</td><td>{product.collection_names.join(', ')}</td><td>{formatMoney(product.price_paise)}</td><td>{product.product_variants.length} / {stock}</td><td><span className={`admin-status ${product.is_published ? 'published' : 'draft'}`}>{product.is_published ? 'Published' : 'Draft'}</span></td><td><button className="admin-outline-button compact" onClick={() => beginEdit(product)}>Edit</button></td></tr>
           })}
         </tbody></table></div>
       </section>}
@@ -800,7 +869,7 @@ export default function AdminPage() {
           }))}</tbody></table></div>
       </section>}
       {section === 'collections' && <section className="admin-section">
-        <div className="admin-panel-heading"><div><p className="admin-eyebrow">CURATED WORLDS</p><h2>Collections</h2><p className="admin-subtitle">Collection names are product-driven. Rename a collection here, or assign a new name in the product editor.</p></div></div>
+        <div className="admin-panel-heading"><div><p className="admin-eyebrow">CURATED WORLDS</p><h2>Collections</h2><p className="admin-subtitle">Collections are product-driven. Rename one here to update every product assigned to it.</p></div></div>
         <div className="admin-collection-grid">{collections.map(([name, count]) => <form className="admin-collection-card" key={name} onSubmit={(event) => { event.preventDefault(); void renameCollection(name) }}><span className="admin-collection-icon"><Layers size={18} /></span><div><strong>{name}</strong><small>{count} {count === 1 ? 'product' : 'products'}</small></div><label className="sr-only" htmlFor={`collection-${slugify(name)}`}>Rename {name}</label><input id={`collection-${slugify(name)}`} value={collectionDrafts[name] ?? name} onChange={(event) => setCollectionDrafts((current) => ({ ...current, [name]: event.target.value }))} /><button className="admin-outline-button compact" type="submit" disabled={busy}>Rename</button></form>)}</div>
         {!collections.length && <p className="admin-empty">Add a collection name to a product to create your first collection.</p>}
       </section>}
@@ -818,7 +887,7 @@ export default function AdminPage() {
           <footer><div><strong>{formatMoney(order.subtotal_paise)}</strong><small>Payment: {order.payment_status.replaceAll('_', ' ')}</small></div><label>Status<select value={order.status} disabled={busy} onChange={(event) => updateOrder(order.id, event.target.value as AdminOrder['status'])}><option value="placed">Placed</option><option value="fulfilled">Fulfilled</option><option value="cancelled">Cancelled</option></select></label></footer>
         </article>)}</div> : <p className="admin-empty">There are no orders to fulfil yet.</p>}
       </section>}
-      <footer className="admin-footer"><span>Private admin workspace · Supabase RLS protected</span><span>© 2026 PELINO FIRENZA</span></footer>
+      <footer className="admin-footer"><span>Private admin workspace · Supabase RLS protected</span><span>© 2026 PELEINO FIRENZE</span></footer>
     </main>
   </div>
 }

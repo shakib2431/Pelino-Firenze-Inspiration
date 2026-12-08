@@ -4,7 +4,7 @@ import {
   UserRound, X, Gem, Ruler, BriefcaseBusiness, Gift,
   Plus, Minus,
 } from 'lucide-react'
-import { brand, campaignImageUrl, categories, heroSlides, imageUrl, swatchColors } from './data/site'
+import { brand, campaignImageUrl, categories, heroSlides, imageUrl, resolveSwatchColor } from './data/site'
 import { catalog, productBySlug } from './data/catalog'
 import CommercePage, { type CartLine } from './components/CommercePage'
 import AdminPage from './components/AdminPage'
@@ -15,7 +15,7 @@ import './App.css'
 const announcements = [
   'Premium Leather Craftsmanship.',
   'Complimentary Shipping Across India.',
-  'Discover the PELINO FIRENZA Collection.',
+  'Discover the PELEINO FIRENZE Collection.',
 ]
 
 const slugify = (value: string) => value.toLowerCase().replace(/['’]/g, '').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -302,7 +302,7 @@ function App() {
               </div>
             ))}
             <a className="mega-feature" href="/collections/collections" onClick={(event) => { event.preventDefault(); navigate('/collections/collections') }}>
-              <img src={imageUrl('photo-1590874103328-eac38a683ce7', 700)} alt="PELINO FIRENZA collection" />
+              <img src={imageUrl('photo-1590874103328-eac38a683ce7', 700)} alt="PELEINO FIRENZE collection" />
               <span>New Collection <ArrowRight size={16} /></span>
             </a>
           </div>
@@ -370,7 +370,7 @@ function App() {
         <section className="section loved-section">
           <div className="loved-heading">
             <p className="eyebrow">CUSTOMER FAVOURITES</p>
-            <h2>Most-Loved PELINO FIRENZA Pieces</h2>
+            <h2>Most-Loved PELEINO FIRENZE Pieces</h2>
           </div>
           <div className="loved-products">
             <div className="product-grid">
@@ -384,7 +384,7 @@ function App() {
                   <h3>{product.name}</h3>
                   <p className="price">{product.price === null ? 'Price to be announced' : `₹${product.price / 100}`}</p>
                   <div className="loved-swatches" role="group" aria-label={`Preview colours: ${product.colors.join(', ')}`}>
-                    {product.colors.map((color) => <span key={color} title={color} style={{ backgroundColor: swatchColors[color] ?? '#d8d1c5' }} />)}
+                    {product.colors.map((color) => <span key={color} title={color} style={{ backgroundColor: resolveSwatchColor(color) }} />)}
                   </div>
                 </article>
               ))}
@@ -442,7 +442,7 @@ function App() {
         </section>
 
         <section className="section promise-section">
-          <div className="section-heading"><p>THE PELINO FIRENZA PROMISE</p><h2>Made for a life well lived</h2></div>
+          <div className="section-heading"><p>THE PELEINO FIRENZE PROMISE</p><h2>Made for a life well lived</h2></div>
           <div className="promise-grid">
             {[
               ['01', 'PREMIUM MATERIALS', 'Thoughtfully selected materials and refined finishing.'],
@@ -472,12 +472,12 @@ function App() {
           <div className="story-copy">
             <p className="eyebrow">OUR STORY</p>
             <h2>Crafted to Become Timeless.</h2>
-            <p>At PELINO FIRENZA, we believe exceptional accessories are defined by thoughtful design, refined materials and attention to every detail.</p>
+            <p>At PELEINO FIRENZE, we believe exceptional accessories are defined by thoughtful design, refined materials and attention to every detail.</p>
             <a className="text-link" href="#footer">DISCOVER OUR PHILOSOPHY <ArrowRight size={15} /></a>
           </div>
         </section>
 
-        <section className="benefits-section" aria-label="The PELINO FIRENZA difference">
+        <section className="benefits-section" aria-label="The PELEINO FIRENZE difference">
           {[
             [Gem, 'CONSIDERED MATERIALS', 'Refined textures and thoughtful finishes.'],
             [Ruler, 'TIMELESS DESIGN', 'Clean silhouettes with lasting appeal.'],
@@ -490,7 +490,7 @@ function App() {
         </section>
 
         <section className="newsletter-section">
-          <p className="eyebrow">THE PELINO FIRENZA WORLD</p>
+          <p className="eyebrow">THE PELEINO FIRENZE WORLD</p>
           <h2>Be Part of Something Timeless.</h2>
           {subscribed ? (
             <p className="success-message" role="status">{newsletterMessage}</p>
@@ -532,17 +532,17 @@ function App() {
             <h3>POLICIES</h3>{[['Shipping Policy','/pages/shipping'],['Returns & Refunds','/pages/returns'],['Privacy Policy','/pages/privacy'],['Terms & Conditions','/pages/terms'],['Leather Care Guide','/pages/leather-care']].map(([link,path])=><a href={path} key={link} onClick={(event)=>{event.preventDefault();navigate(path)}}>{link}</a>)}
           </div>
         </div>
-        <div className="footer-bottom"><p>© 2026 PELINO FIRENZA. All rights reserved.</p><p>{brand.contactEmail} · {brand.contactPhone}</p></div>
+        <div className="footer-bottom"><p>© 2026 PELEINO FIRENZE. All rights reserved.</p><p>{brand.contactEmail} · {brand.contactPhone}</p></div>
       </footer>
 
       {searchOpen && (
         <div className="overlay search-overlay" role="dialog" aria-modal="true" aria-label="Search">
           <button className="overlay-close" aria-label="Close search" onClick={() => setSearchOpen(false)}><X size={24} /></button>
           <div className="search-content">
-            <p className="eyebrow">SEARCH PELINO FIRENZA</p>
+            <p className="eyebrow">SEARCH PELEINO FIRENZE</p>
             <form className="search-input-wrap" onSubmit={(event) => { event.preventDefault(); navigate(`/search?q=${encodeURIComponent(searchQuery)}`) }}><Search size={22} /><input autoFocus placeholder="What are you looking for?" aria-label="Search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} /><button type="button" onClick={() => setSearchQuery('')}>CLEAR</button><button type="submit" className="search-submit">SEARCH</button></form>
             <div className="suggested"><p>{searchQuery.trim() ? 'SUGGESTED PRODUCTS' : 'POPULAR SEARCHES'}</p>{searchQuery.trim()
-              ? storeProducts.filter((product) => `${product.name} ${product.category} ${product.collection} ${product.tags.join(' ')}`.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 5).map((product) => <button key={product.id} onClick={() => navigate(`/products/${product.slug}`)}>{product.name}</button>)
+              ? storeProducts.filter((product) => `${product.name} ${product.category} ${product.collections.join(' ')} ${product.tags.join(' ')}`.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 5).map((product) => <button key={product.id} onClick={() => navigate(`/products/${product.slug}`)}>{product.name}</button>)
               : ['Shoulder Bags','Wallets','Laptop Bags','Travel','New Arrivals'].map((item)=><button key={item} onClick={() => navigate(`/search?q=${encodeURIComponent(item)}`)}>{item}</button>)}</div>
           </div>
         </div>

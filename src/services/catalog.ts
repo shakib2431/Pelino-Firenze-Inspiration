@@ -7,6 +7,7 @@ type ProductRow = {
   description: string
   material: string
   collection_name: string
+  collection_names: string[]
   tags: string[]
   images: string[]
   price_paise: number | string | null
@@ -33,6 +34,7 @@ function isProductRow(value: unknown): value is ProductRow {
     && typeof value.description === 'string'
     && typeof value.material === 'string'
     && typeof value.collection_name === 'string'
+    && Array.isArray(value.collection_names) && value.collection_names.every((collection) => typeof collection === 'string')
     && Array.isArray(value.tags) && value.tags.every((tag) => typeof tag === 'string')
     && Array.isArray(value.images) && value.images.every((image) => typeof image === 'string')
     && validPrice(value.price_paise)
@@ -64,6 +66,7 @@ export async function loadCatalog(): Promise<{ products: CatalogProduct[]; sourc
       description,
       material,
       collection_name,
+      collection_names,
       tags,
       images,
       price_paise,
@@ -89,7 +92,8 @@ export async function loadCatalog(): Promise<{ products: CatalogProduct[]; sourc
       name: row.name,
       category: category.slug,
       tags: row.tags,
-      collection: row.collection_name,
+      collection: row.collection_names[0] ?? row.collection_name,
+      collections: row.collection_names.length ? row.collection_names : [row.collection_name],
       price: priceInPaise(row.price_paise, row.slug),
       originalPrice: priceInPaise(row.original_price_paise, row.slug),
       description: row.description,

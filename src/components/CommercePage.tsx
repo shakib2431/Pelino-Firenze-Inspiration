@@ -4,7 +4,7 @@ import {
   Search, ShoppingBag, X, ZoomIn,
 } from 'lucide-react'
 import { categoryLabels, type CatalogProduct } from '../data/catalog'
-import { swatchColors } from '../data/site'
+import { resolveSwatchColor } from '../data/site'
 import {
   normalizePhoneNumber,
   requestMagicCode,
@@ -39,6 +39,12 @@ const money = (value: number | null) => value === null
   : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value / 100)
 
 const productPath = (product: CatalogProduct) => `/products/${product.slug}`
+const collectionSlug = (value: string) => value
+  .toLowerCase()
+  .replace(/['’]/g, '')
+  .replace(/&/g, 'and')
+  .replace(/[^a-z0-9]+/g, '-')
+  .replace(/^-|-$/g, '')
 
 function PageTitle({ eyebrow, title, copy, level = 1 }: { eyebrow?: string; title: string; copy?: string; level?: 1 | 2 }) {
   const Heading = level === 1 ? 'h1' : 'h2'
@@ -65,7 +71,7 @@ function ProductCard({ product, navigate, wishlist, setWishlist }: {
       <p className="catalog-price">{money(product.price)}</p>
       <div className="catalog-swatches" role="group" aria-label={`Preview colours: ${product.colors.join(', ')}`}>
         {product.colors.map((color) => (
-          <span key={color} title={color} style={{ backgroundColor: swatchColors[color] ?? '#d8d1c5' }} />
+          <span key={color} title={color} style={{ backgroundColor: resolveSwatchColor(color) }} />
         ))}
       </div>
       <p className="catalog-availability">Availability to be confirmed</p>
@@ -144,7 +150,7 @@ function ListingPage({ products, title, navigate, wishlist, setWishlist }: {
                   title={value}
                   onClick={() => { setColor(color === value ? '' : value); setPage(1) }}
                 >
-                  <span style={{ backgroundColor: swatchColors[value] }} />
+                  <span style={{ backgroundColor: resolveSwatchColor(value) }} />
                 </button>
               ))}
             </div>
@@ -220,7 +226,7 @@ function ProductPage({ product, products, navigate, cart, setCart, wishlist, set
           <div className="gallery-thumbs">{product.images.map((image, index) => <button className={index === imageIndex ? 'active' : ''} key={image} onClick={() => setImageIndex(index)} aria-label={`Show product image ${index + 1}`}><img src={image} alt="" /></button>)}</div>
         </div>
         <div className="product-info">
-          <p className="eyebrow">{product.collection}</p><h1>{product.name}</h1>
+          <p className="eyebrow">{product.collections.join(' · ')}</p><h1>{product.name}</h1>
           <p className="detail-price">{money(product.price)}</p>
           <p className="availability-note">Preview catalogue item. Product details, availability and final pricing must be verified before orders are enabled.</p>
           <p className="detail-description">{product.description}</p>
@@ -237,7 +243,7 @@ function ProductPage({ product, products, navigate, cart, setCart, wishlist, set
                   title={value}
                   onClick={() => setColor(value)}
                 >
-                  <span style={{ backgroundColor: swatchColors[value] ?? '#d8d1c5' }} />
+                  <span style={{ backgroundColor: resolveSwatchColor(value) }} />
                 </button>
               ))}
             </div>
@@ -483,7 +489,7 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
 }
 
 const information: Record<string, { title: string; paragraphs: string[] }> = {
-  about: { title: 'About PELINO FIRENZA', paragraphs: ['At PELINO FIRENZA, we believe exceptional accessories are defined by thoughtful design, refined materials and attention to every detail.', 'We are building a considered collection of timeless essentials for modern living. Product and company details will be updated as the brand catalogue is finalised.'] },
+  about: { title: 'About PELEINO FIRENZE', paragraphs: ['At PELEINO FIRENZE, we believe exceptional accessories are defined by thoughtful design, refined materials and attention to every detail.', 'We are building a considered collection of timeless essentials for modern living. Product and company details will be updated as the brand catalogue is finalised.'] },
   contact: { title: 'Contact Us', paragraphs: ['Our customer care contact details are being configured.', 'Please check back soon for verified email, telephone and store information.'] },
   faq: { title: 'Frequently Asked Questions', paragraphs: ['When will orders open? We are preparing the catalogue and checkout experience.', 'How do I check delivery? PIN code estimates will be available after shipping services are configured.', 'Can I return an item? Return terms will be published before orders open.'] },
   privacy: { title: 'Privacy Policy', paragraphs: ['Checkout stores the name, mobile number, email address, delivery address and order details needed to process an order. Magic Checkout uses mobile OTP verification through Supabase Auth; guest checkout does not require OTP or registration.', 'This notice is not a complete privacy policy. Before accepting public orders, publish verified business contact details, retention periods, data-subject rights and the applicable legal basis for processing.'] },
@@ -537,13 +543,13 @@ export default function CommercePage(props: Props) {
     if (slug === 'sale') return <InfoPage slug="sale" navigate={navigate} />
     const products = slug === 'all' || slug === 'collections'
       ? props.products
-      : props.products.filter((product) => product.category === slug || product.tags.includes(slug) || product.collection.toLowerCase().replaceAll(' ', '-') === slug)
+      : props.products.filter((product) => product.category === slug || product.tags.includes(slug) || product.collections.some((collection) => collectionSlug(collection) === slug))
     const title = categoryLabels[slug] || (slug === 'all' ? 'Shop All' : slug.replaceAll('-', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()))
     return <ListingPage products={products} title={title} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />
   }
   if (parts[0] === 'search') {
     const query = new URLSearchParams(search).get('q')?.trim() || ''
-    const results = query ? products.filter((product) => `${product.name} ${product.category} ${product.collection} ${product.tags.join(' ')}`.toLowerCase().includes(query.toLowerCase())) : []
+    const results = query ? products.filter((product) => `${product.name} ${product.category} ${product.collections.join(' ')} ${product.tags.join(' ')}`.toLowerCase().includes(query.toLowerCase())) : []
     return <div className="commerce-page"><PageTitle eyebrow="SEARCH" title={query ? `Results for “${query}”` : 'Search'} copy={query ? `${results.length} matching pieces` : 'Enter a name, category or collection to explore.'} />
       <form className="results-search" onSubmit={(event) => { event.preventDefault(); const value = new FormData(event.currentTarget).get('q'); navigate(`/search?q=${encodeURIComponent(String(value || ''))}`) }}><Search size={18} /><input name="q" defaultValue={query} placeholder="Search collections and essentials" /><button>SEARCH</button></form>
       {results.length ? <div className="catalog-grid">{results.map((product) => <ProductCard key={product.id} product={product} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />)}</div> : query ? <div className="empty-state"><p>No matching products found.</p><button className="text-link" onClick={()=>navigate('/collections/all')}>BROWSE ALL PIECES</button></div> : <div className="search-suggestions"><span>Explore</span>{['Men','Women','Accessories','Travel'].map((item)=><button key={item} onClick={()=>navigate(`/collections/${item.toLowerCase()}`)}>{item}<ArrowRight size={14}/></button>)}</div>}
@@ -568,7 +574,7 @@ export default function CommercePage(props: Props) {
 
 function InfoPage({ slug, navigate }: { slug: string; navigate: Props['navigate'] }) {
   const page = information[slug]
-  return <div className="commerce-page info-page"><nav className="breadcrumbs"><button onClick={()=>navigate('/')}>Home</button><ChevronRight size={14}/><span>{page.title}</span></nav><PageTitle eyebrow="PELINO FIRENZA" title={page.title} />
+  return <div className="commerce-page info-page"><nav className="breadcrumbs"><button onClick={()=>navigate('/')}>Home</button><ChevronRight size={14}/><span>{page.title}</span></nav><PageTitle eyebrow="PELEINO FIRENZE" title={page.title} />
     <div className="info-copy">{page.paragraphs.map((paragraph)=><p key={paragraph}>{paragraph}</p>)}{slug === 'contact' && <p>Contact: details to be configured.</p>}<button className="text-link" onClick={()=>navigate('/collections/all')}>CONTINUE EXPLORING <ArrowRight size={15}/></button></div>
   </div>
 }

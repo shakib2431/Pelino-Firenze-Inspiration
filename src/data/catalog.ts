@@ -7,6 +7,7 @@ export type CatalogProduct = {
   category: string
   tags: string[]
   collection: string
+  collections: string[]
   price: number | null
   originalPrice: number | null
   description: string
@@ -69,6 +70,7 @@ export const catalog: CatalogProduct[] = seeds.map(([slug, name, category, colle
   category,
   tags,
   collection,
+  collections: [collection],
   price: null,
   originalPrice: null,
   description: 'A considered everyday essential, designed with a clean silhouette and thoughtful functionality.',

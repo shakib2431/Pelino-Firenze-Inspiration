@@ -1,6 +1,6 @@
 # Supabase
 
-This directory contains the project configuration, SQL migrations, and Edge Functions for the PELINO FIRENZA storefront.
+This directory contains the project configuration, SQL migrations, and Edge Functions for the PELEINO FIRENZE storefront.
 
 Apply migrations and deploy functions with the Supabase CLI after linking this workspace to the intended project:
 
