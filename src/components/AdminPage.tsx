@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft, Boxes, ChevronRight, ClipboardList, ImagePlus, Layers,
-  LogOut, Package, Plus, ShieldCheck, X,
+  LogOut, MessageSquare, Package, Plus, ShieldCheck, X,
 } from 'lucide-react'
 import { getSwatchColor, resolveSwatchColor } from '../data/site'
 import { supabase } from '../services/supabase'
+import { supportWhatsAppUrl, type CustomerQuery, type CustomerQueryStatus } from '../services/customer-queries'
 import WebsiteContentEditor from './WebsiteContentEditor'
 
 const ADMIN_EMAIL = 'khanshakib0000@gmail.com'
 const ADMIN_RECOVERY_REDIRECT = 'https://pelino-firenze-shop.vercel.app/admin?recovery=1'
 
-type AdminSection = 'overview' | 'products' | 'inventory' | 'collections' | 'categories' | 'orders' | 'website'
+type AdminSection = 'overview' | 'products' | 'inventory' | 'collections' | 'categories' | 'orders' | 'queries' | 'website'
 type AccessState = 'checking' | 'login' | 'password-setup' | 'denied' | 'admin' | 'unavailable'
 
 type AdminCategory = {
@@ -285,6 +286,7 @@ export default function AdminPage() {
   const [categories, setCategories] = useState<AdminCategory[]>([])
   const [products, setProducts] = useState<AdminProduct[]>([])
   const [orders, setOrders] = useState<AdminOrder[]>([])
+  const [customerQueries, setCustomerQueries] = useState<CustomerQuery[]>([])
   const [draft, setDraft] = useState<ProductDraft | null>(null)
   const [search, setSearch] = useState('')
   const [newCategory, setNewCategory] = useState('')
@@ -299,7 +301,7 @@ export default function AdminPage() {
 
   const refreshData = useCallback(async () => {
     if (!supabase) throw new Error('Supabase is not configured for this deployment.')
-    const [categoryResult, productResult, orderResult] = await Promise.all([
+    const [categoryResult, productResult, orderResult, queryResult] = await Promise.all([
       supabase.from('categories')
         .select('id,slug,name,is_active,display_order')
         .order('display_order', { ascending: true }),
@@ -309,13 +311,19 @@ export default function AdminPage() {
       supabase.from('orders')
         .select('id,order_number,status,payment_status,subtotal_paise,created_at,customer_snapshot,shipping_address,order_items(id,product_name,product_slug,color,size,quantity,unit_price_paise,line_total_paise)')
         .order('created_at', { ascending: false }),
+      supabase.from('customer_queries')
+        .select('id,conversation_id,customer_name,contact_details,question,assistant_reply,intent,language,page_path,status,created_at')
+        .order('created_at', { ascending: false })
+        .limit(250),
     ])
     if (categoryResult.error) throw categoryResult.error
     if (productResult.error) throw productResult.error
     if (orderResult.error) throw orderResult.error
+    if (queryResult.error) throw queryResult.error
     setCategories((categoryResult.data ?? []) as AdminCategory[])
     setProducts((productResult.data ?? []) as AdminProduct[])
     setOrders((orderResult.data ?? []) as AdminOrder[])
+    setCustomerQueries((queryResult.data ?? []) as CustomerQuery[])
   }, [])
 
   const verifyCurrentAdmin = useCallback(async () => {
@@ -754,6 +762,22 @@ export default function AdminPage() {
     }
   }
 
+  const updateCustomerQuery = async (queryId: string, status: CustomerQueryStatus) => {
+    if (!supabase) return
+    setBusy(true)
+    notify('')
+    try {
+      const { error } = await supabase.from('customer_queries').update({ status }).eq('id', queryId)
+      if (error) throw error
+      await refreshData()
+      notify('Customer query status updated.')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Customer query status could not be updated.', true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   if (access === 'unavailable') {
     return <main className="admin-gate"><section className="admin-login-card"><ShieldCheck size={30} /><h1>Admin Studio</h1><p>Supabase is not configured for this deployment.</p><a className="admin-primary-button" href="/">Return to store</a></section></main>
   }
@@ -805,6 +829,7 @@ export default function AdminPage() {
   const totalStock = products.flatMap((product) => product.product_variants)
     .reduce((sum, variant) => sum + (inventoryFor(variant)?.stock_on_hand ?? 0), 0)
   const placedOrders = orders.filter((order) => order.status === 'placed').length
+  const newCustomerQueries = customerQueries.filter((query) => query.status === 'new').length
   const pageTitle: Record<AdminSection, string> = {
     overview: 'Overview',
     products: 'Products',
@@ -812,6 +837,7 @@ export default function AdminPage() {
     collections: 'Collections',
     categories: 'Categories',
     orders: 'Orders & fulfilment',
+    queries: 'Customer queries',
     website: 'Website content',
   }
   const nav: { id: AdminSection; label: string; icon: typeof Package }[] = [
@@ -821,6 +847,7 @@ export default function AdminPage() {
     { id: 'collections', label: 'Collections', icon: Layers },
     { id: 'categories', label: 'Categories', icon: ChevronRight },
     { id: 'orders', label: 'Orders', icon: ClipboardList },
+    { id: 'queries', label: 'Customer queries', icon: MessageSquare },
     { id: 'website', label: 'Website', icon: ImagePlus },
   ]
 
@@ -829,7 +856,7 @@ export default function AdminPage() {
       <a className="admin-brand" href="/" aria-label="PELEINO FIRENZE Admin Studio"><img src="/pelino-logo.png" alt="PELEINO FIRENZE" /><small>ADMIN STUDIO</small></a>
       <p className="admin-nav-label">WORKSPACE</p>
       <nav className="admin-nav" aria-label="Admin sections">
-        {nav.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={section === id ? 'active' : ''} onClick={() => { setSection(id); setDraft(null) }}><Icon size={17} />{label}{id === 'orders' && placedOrders > 0 && <span>{placedOrders}</span>}</button>)}
+        {nav.map(({ id, label, icon: Icon }) => <button type="button" key={id} className={section === id ? 'active' : ''} onClick={() => { setSection(id); setDraft(null) }}><Icon size={17} />{label}{id === 'orders' && placedOrders > 0 && <span>{placedOrders}</span>}{id === 'queries' && newCustomerQueries > 0 && <span>{newCustomerQueries}</span>}</button>)}
       </nav>
       <div className="admin-sidebar-bottom"><a href="/"><ArrowLeft size={15} /> View storefront</a><button type="button" onClick={signOut} disabled={busy}><LogOut size={15} /> Sign out</button></div>
     </aside>
@@ -889,6 +916,29 @@ export default function AdminPage() {
           <div className="admin-order-items">{order.order_items.map((item) => <div key={item.id}><span>{item.product_name} · {item.color} / {item.size} × {item.quantity}</span><strong>{formatMoney(item.line_total_paise)}</strong></div>)}</div>
           <footer><div><strong>{formatMoney(order.subtotal_paise)}</strong><small>Payment: {order.payment_status.replaceAll('_', ' ')}</small></div><label>Status<select value={order.status} disabled={busy} onChange={(event) => updateOrder(order.id, event.target.value as AdminOrder['status'])}><option value="placed">Placed</option><option value="fulfilled">Fulfilled</option><option value="cancelled">Cancelled</option></select></label></footer>
         </article>)}</div> : <p className="admin-empty">There are no orders to fulfil yet.</p>}
+      </section>}
+      {section === 'queries' && <section className="admin-section">
+        <div className="admin-panel-heading">
+          <div><p className="admin-eyebrow">CUSTOMER CARE</p><h2>Customer queries</h2><p className="admin-subtitle">Questions sent from the storefront assistant, with its suggested replies and customer contact details.</p></div>
+          <a className="admin-primary-button" href={supportWhatsAppUrl('Hello PELEINO FIRENZE, I am following up on a customer query.')} target="_blank" rel="noreferrer">WhatsApp · +91 79800 74936</a>
+        </div>
+        {customerQueries.length ? <div className="admin-query-list">{customerQueries.map((query) => (
+          <article className="admin-query-card" key={query.id}>
+            <header>
+              <div><p className="admin-eyebrow">{new Date(query.created_at).toLocaleString('en-IN')} · {query.intent.replaceAll('_', ' ')}</p><h3>{query.customer_name || 'Website visitor'}</h3></div>
+              <label>Status<select value={query.status} disabled={busy} onChange={(event) => updateCustomerQuery(query.id, event.target.value as CustomerQueryStatus)}><option value="new">New</option><option value="in_progress">In progress</option><option value="resolved">Resolved</option></select></label>
+            </header>
+            <div className="admin-query-contact">
+              <span>{query.contact_details || 'No follow-up contact provided'}</span>
+              <span>{query.language.toUpperCase()} · {query.page_path}</span>
+            </div>
+            <div className="admin-query-messages">
+              <div><strong>Customer asked</strong><p>{query.question}</p></div>
+              <div><strong>Assistant suggested</strong><p>{query.assistant_reply}</p></div>
+            </div>
+            <a className="admin-text-button" href={supportWhatsAppUrl(`Hello PELEINO FIRENZE, I am following up on query ${query.id.slice(0, 8)}.`)} target="_blank" rel="noreferrer">Open WhatsApp support <ChevronRight size={15} /></a>
+          </article>
+        ))}</div> : <p className="admin-empty">Customer questions from the storefront assistant will appear here.</p>}
       </section>}
       {section === 'website' && <WebsiteContentEditor notify={notify} />}
       <footer className="admin-footer"><span>Private admin workspace · Supabase RLS protected</span><span>© 2026 PELEINO FIRENZE</span></footer>

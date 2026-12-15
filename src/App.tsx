@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  ArrowRight, ChevronDown, ChevronRight, Heart, Menu, Search, ShoppingBag,
+  ArrowRight, ChevronDown, ChevronRight, Heart, Menu, Moon, Search, ShoppingBag, Sun,
   UserRound, X, Gem, Ruler, BriefcaseBusiness, Gift,
   Plus, Minus,
 } from 'lucide-react'
@@ -9,6 +9,7 @@ import { imageUrl, resolveSwatchColor } from './data/site'
 import { catalog, productBySlug } from './data/catalog'
 import CommercePage, { type CartLine } from './components/CommercePage'
 import AdminPage from './components/AdminPage'
+import CustomerAssistant from './components/CustomerAssistant'
 import { loadCatalog } from './services/catalog'
 import { supabase } from './services/supabase'
 import { defaultSiteContent, loadSiteContent, normalizeSiteContent, type HomeSection } from './services/site-content'
@@ -97,12 +98,31 @@ function Storefront() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [megaOpen, setMegaOpen] = useState(false)
   const [mobileGroup, setMobileGroup] = useState<string | null>(null)
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const savedTheme = localStorage.getItem('pelino-theme')
+      if (savedTheme === 'light' || savedTheme === 'dark') return savedTheme
+    } catch (error) {
+      console.warn('Saved display theme could not be read.', error)
+    }
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  })
   const [email, setEmail] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [subscribed, setSubscribed] = useState(false)
   const [newsletterMessage, setNewsletterMessage] = useState('')
   const { brand, categories, heroSlides } = siteContent
   const activeHeroIndex = Math.min(activeHeroSlide, Math.max(heroSlides.length - 1, 0))
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.documentElement.style.colorScheme = theme
+    try {
+      localStorage.setItem('pelino-theme', theme)
+    } catch (error) {
+      console.warn('Display theme could not be saved.', error)
+    }
+  }, [theme])
 
   useEffect(() => {
     let active = true
@@ -358,7 +378,7 @@ function Storefront() {
       {siteContentNotice && <div className="storefront-status" role="status">{siteContentNotice}</div>}
 
       <header className="header">
-        <button className="icon-button mobile-only" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
+        <button className="icon-button mobile-only" aria-label="Open menu" onClick={() => { setMobileGroup(t('shop')); setMobileOpen(true) }}>
           <Menu size={22} strokeWidth={1.5} />
         </button>
         <a className="wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}>
@@ -383,6 +403,9 @@ function Storefront() {
           ))}
         </nav>
         <div className="header-actions">
+          <button className="icon-button desktop-theme-toggle" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+            {theme === 'dark' ? <Sun size={19} strokeWidth={1.5} /> : <Moon size={19} strokeWidth={1.5} />}
+          </button>
           <button className="icon-button" aria-label="Search" onClick={() => setSearchOpen(true)}><Search size={20} strokeWidth={1.5} /></button>
           <button className="icon-button wishlist-header" aria-label="Wishlist" onClick={() => navigate('/wishlist')}><Heart size={20} strokeWidth={1.5} /><span className="bag-dot">{wishlist.length}</span></button>
           <button className="icon-button desktop-action" aria-label="Account" onClick={() => navigate('/account')}><UserRound size={20} strokeWidth={1.5} /></button>
@@ -518,18 +541,45 @@ function Storefront() {
         <>
           <button className="drawer-backdrop" aria-label="Close menu" onClick={() => setMobileOpen(false)} />
           <aside className="mobile-drawer" role="dialog" aria-modal="true" aria-label="Mobile navigation">
-            <div className="drawer-header"><a className="wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}><img className="brand-logo" src={brand.logo} alt="" /></a><button aria-label="Close menu" onClick={() => setMobileOpen(false)}><X size={22} /></button></div>
-            <button className="mobile-search" onClick={() => { setMobileOpen(false); setSearchOpen(true) }}><Search size={18} /> {t('shop')}</button>
-            <nav className="mobile-nav">
+            <div className="mobile-drawer-main">
+              <div className="drawer-header">
+                <a className="wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}><img className="brand-logo" src={brand.logo} alt="" /></a>
+                <button aria-label="Close menu" onClick={() => setMobileOpen(false)}><X size={21} /></button>
+              </div>
+              <div className="mobile-drawer-heading">
+                <p>PELEINO FIRENZE</p>
+                <h2>Carry your day beautifully.</h2>
+              </div>
+              <button className="mobile-search" onClick={() => { setMobileOpen(false); setSearchOpen(true) }}>
+                <Search size={18} /><span>Search the collection</span><ChevronRight size={16} />
+              </button>
+              <nav className="mobile-nav" aria-label="Mobile collections">
+                <p className="mobile-nav-label">Explore</p>
               {[t('shop')].map((title) => (
                 <div className="mobile-group" key={title}>
-                  <button onClick={() => setMobileGroup(mobileGroup === title ? null : title)}><span>{title}</span>{mobileGroup === title ? <Minus size={18}/> : <Plus size={18}/>}</button>
-                  {mobileGroup === title && <div className="mobile-links">{[['backpacks', 'backpacks'], ['slingBags', 'sling-bags'], ['ladiesBags', 'ladies-bags']].map(([key, path])=><a href={`/collections/${path}`} key={path} onClick={(event)=>{event.preventDefault();navigate(`/collections/${path}`)}}>{t(key)}</a>)}</div>}
+                  <button aria-expanded={mobileGroup === title} aria-controls="mobile-collection-links" onClick={() => setMobileGroup(mobileGroup === title ? null : title)}>
+                    <span>{title}</span>{mobileGroup === title ? <Minus size={17} /> : <Plus size={17} />}
+                  </button>
+                  {mobileGroup === title && <div className="mobile-links" id="mobile-collection-links">{[['backpacks', 'backpacks'], ['slingBags', 'sling-bags'], ['ladiesBags', 'ladies-bags']].map(([key, path]) => <a href={`/collections/${path}`} key={path} onClick={(event) => { event.preventDefault(); navigate(`/collections/${path}`) }}>{t(key)}<ChevronRight size={15} /></a>)}</div>}
                 </div>
               ))}
-              <button className="mobile-sale-link" onClick={() => navigate('/collections/sale')}>Sale</button>
-            </nav>
-            <div className="mobile-account-links"><button onClick={()=>navigate('/account')}>My Account</button><button onClick={()=>navigate('/account/orders')}>Order History</button><button onClick={()=>navigate('/wishlist')}>Wishlist ({wishlist.length})</button></div>
+                <button className="mobile-sale-link" onClick={() => navigate('/collections/sale')}>Sale<ArrowRight size={16} /></button>
+              </nav>
+              <div className="mobile-account-links">
+                <p className="mobile-nav-label">Your account</p>
+                <button onClick={() => navigate('/account')}><UserRound size={17} /><span>My account</span><ChevronRight size={15} /></button>
+                <button onClick={() => navigate('/account/orders')}><ShoppingBag size={17} /><span>Order history</span><ChevronRight size={15} /></button>
+                <button onClick={() => navigate('/wishlist')}><Heart size={17} /><span>Wishlist</span><span className="mobile-wishlist-count">{wishlist.length}</span></button>
+              </div>
+            </div>
+            <div className="mobile-drawer-footer">
+              <div className="mobile-drawer-region"><span>{countryFlag(countryCode)} {countries.find((country) => country.code === countryCode)?.name ?? countryCode}</span><span>{currency}</span></div>
+              <button className="mobile-theme-toggle" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
+                {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+                <span>{theme === 'dark' ? 'Light appearance' : 'Dark appearance'}</span>
+                <span className="theme-toggle-state">{theme === 'dark' ? 'On' : 'Off'}</span>
+              </button>
+            </div>
           </aside>
         </>
       )}
@@ -539,6 +589,7 @@ function Storefront() {
           <span className="site-snowflake" key={flakeIndex}>❄</span>
         ))}
       </div>
+      <CustomerAssistant products={storeProducts} formatMoney={formatMoney} />
     </>
   )
 }
