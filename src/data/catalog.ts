@@ -87,6 +87,9 @@ export const categoryLabels: Record<string, string> = {
   accessories: 'Accessories',
   travel: 'Travel',
   collections: 'Collections',
+  backpacks: 'Backpacks',
+  'sling-bags': 'Sling Bags',
+  'ladies-bags': "Ladies' Bags",
 }
 
 export const productBySlug = (slug: string) => catalog.find((product) => product.slug === slug)

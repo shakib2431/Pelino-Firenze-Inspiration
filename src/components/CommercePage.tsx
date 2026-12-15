@@ -4,7 +4,9 @@ import {
   Search, ShoppingBag, X, ZoomIn,
 } from 'lucide-react'
 import { categoryLabels, type CatalogProduct } from '../data/catalog'
-import { resolveSwatchColor } from '../data/site'
+import { brand, resolveSwatchColor } from '../data/site'
+import { useLocalization } from '../localization-context'
+import { translate as t } from '../i18n'
 import {
   normalizePhoneNumber,
   requestMagicCode,
@@ -34,10 +36,6 @@ type Props = {
   catalogNotice: string
 }
 
-const money = (value: number | null) => value === null
-  ? 'Price to be announced'
-  : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value / 100)
-
 const productPath = (product: CatalogProduct) => `/products/${product.slug}`
 const collectionSlug = (value: string) => value
   .toLowerCase()
@@ -45,6 +43,19 @@ const collectionSlug = (value: string) => value
   .replace(/&/g, 'and')
   .replace(/[^a-z0-9]+/g, '-')
   .replace(/^-|-$/g, '')
+const storefrontCollections = [
+  ['backpacks', 'Backpacks'],
+  ['sling-bags', 'Sling Bags'],
+  ['ladies-bags', "Ladies' Bags"],
+] as const
+const matchesCollection = (product: CatalogProduct, slug: string) => {
+  if (slug === 'backpacks') return product.tags.includes(slug)
+  if (slug === 'sling-bags') return product.tags.includes(slug)
+  if (slug === 'ladies-bags') return product.category === 'women' || product.tags.includes(slug)
+  return product.category === slug || product.tags.includes(slug) || product.collections.some((collection) => collectionSlug(collection) === slug)
+}
+const productCollection = (product: CatalogProduct) =>
+  storefrontCollections.find(([slug]) => matchesCollection(product, slug))?.[0] ?? 'all'
 
 function PageTitle({ eyebrow, title, copy, level = 1 }: { eyebrow?: string; title: string; copy?: string; level?: 1 | 2 }) {
   const Heading = level === 1 ? 'h1' : 'h2'
@@ -57,6 +68,7 @@ function ProductCard({ product, navigate, wishlist, setWishlist }: {
   wishlist: string[]
   setWishlist: Props['setWishlist']
 }) {
+  const { formatMoney } = useLocalization()
   const saved = wishlist.includes(product.id)
   return (
     <article className="catalog-card">
@@ -68,13 +80,13 @@ function ProductCard({ product, navigate, wishlist, setWishlist }: {
         <Heart size={18} fill={saved ? 'currentColor' : 'none'} />
       </button>
       <button className="catalog-name" onClick={() => navigate(productPath(product))}>{product.name}</button>
-      <p className="catalog-price">{money(product.price)}</p>
+      <p className="catalog-price">{product.price === null ? t('pricePending') : formatMoney(product.price / 100)}</p>
       <div className="catalog-swatches" role="group" aria-label={`Preview colours: ${product.colors.join(', ')}`}>
         {product.colors.map((color) => (
           <span key={color} title={color} style={{ backgroundColor: resolveSwatchColor(color) }} />
         ))}
       </div>
-      <p className="catalog-availability">Availability to be confirmed</p>
+      <p className="catalog-availability">{t('availabilityPending')}</p>
     </article>
   )
 }
@@ -96,7 +108,7 @@ function ListingPage({ products, title, navigate, wishlist, setWishlist }: {
   const filtered = useMemo(() => {
     const list = products.filter((product) =>
       (!color || product.colors.includes(color)) &&
-      (!category || product.category === category),
+      (!category || matchesCollection(product, category)),
     )
     if (sort === 'newest') list.reverse()
     if (sort === 'price-low' || sort === 'price-high') {
@@ -161,7 +173,7 @@ function ListingPage({ products, title, navigate, wishlist, setWishlist }: {
             <label className="filter-select-label">Category
               <select value={category} onChange={(event) => { setCategory(event.target.value); setPage(1) }}>
                 <option value="">All categories</option>
-                {Object.entries(categoryLabels).filter(([key]) => products.some((product) => product.category === key)).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+                {storefrontCollections.filter(([slug]) => products.some((product) => matchesCollection(product, slug))).map(([slug, label]) => <option value={slug} key={slug}>{label}</option>)}
               </select>
             </label>
           </details>
@@ -194,6 +206,7 @@ function ProductPage({ product, products, navigate, cart, setCart, wishlist, set
   setWishlist: Props['setWishlist']
   recentlyViewed: string[]
 }) {
+  const { formatMoney } = useLocalization()
   const [imageIndex, setImageIndex] = useState(0)
   const [zoomOpen, setZoomOpen] = useState(false)
   const [quantity, setQuantity] = useState(1)
@@ -222,7 +235,7 @@ function ProductPage({ product, products, navigate, cart, setCart, wishlist, set
 
   return (
     <div className="commerce-page product-page">
-      <nav className="breadcrumbs"><button onClick={() => navigate('/')}>Home</button><ChevronRight size={14} /><button onClick={() => navigate(`/collections/${product.category}`)}>{categoryLabels[product.category]}</button><ChevronRight size={14} /><span>{product.name}</span></nav>
+      <nav className="breadcrumbs"><button onClick={() => navigate('/')}>{t('home')}</button><ChevronRight size={14} /><button onClick={() => navigate(`/collections/${productCollection(product)}`)}>{categoryLabels[productCollection(product)] || 'Shop All'}</button><ChevronRight size={14} /><span>{product.name}</span></nav>
       <div className="product-detail">
         <div className="product-gallery">
           <div className="gallery-main"><img src={product.images[imageIndex]} alt={product.name} /><button aria-label="Zoom image" onClick={() => setZoomOpen(true)}><ZoomIn size={20} /></button></div>
@@ -230,11 +243,11 @@ function ProductPage({ product, products, navigate, cart, setCart, wishlist, set
         </div>
         <div className="product-info">
           <p className="eyebrow">{product.collections.join(' · ')}</p><h1>{product.name}</h1>
-          <p className="detail-price">{money(product.price)}</p>
+          <p className="detail-price">{product.price === null ? t('pricePending') : formatMoney(product.price / 100)}</p>
           <p className="availability-note">Preview catalogue item. Product details, availability and final pricing must be verified before orders are enabled.</p>
           <p className="detail-description">{product.description}</p>
           <fieldset className="variant-group">
-            <legend>Colour — {color}</legend>
+            <legend>{t('colour')} — {color}</legend>
             <div className="variant-options color-variant-options">
               {product.colors.map((value) => (
                 <button
@@ -251,13 +264,13 @@ function ProductPage({ product, products, navigate, cart, setCart, wishlist, set
               ))}
             </div>
           </fieldset>
-          <fieldset className="variant-group"><legend>Size</legend><div className="variant-options">{product.sizes.map((value) => <button className={size === value ? 'selected' : ''} key={value} onClick={() => setSize(value)}>{value}</button>)}</div></fieldset>
+          <fieldset className="variant-group"><legend>{t('size')}</legend><div className="variant-options">{product.sizes.map((value) => <button className={size === value ? 'selected' : ''} key={value} onClick={() => setSize(value)}>{value}</button>)}</div></fieldset>
           <div className="detail-actions">
             <div className="quantity-control"><button aria-label="Decrease quantity" onClick={() => setQuantity(Math.max(1, quantity - 1))}><Minus size={15} /></button><span>{quantity}</span><button aria-label="Increase quantity" onClick={() => setQuantity(quantity + 1)}><Plus size={15} /></button></div>
-            <button className="primary-button" onClick={addItem}>{added ? <><Check size={16} /> ADDED TO BAG</> : 'ADD TO BAG'}</button>
+            <button className="primary-button" onClick={addItem}>{added ? <><Check size={16} /> {t('addedToBag')}</> : t('addToBag')}</button>
             <button className={`detail-wishlist${saved ? ' is-saved' : ''}`} aria-label={saved ? 'Remove from wishlist' : 'Add to wishlist'} onClick={() => setWishlist(saved ? wishlist.filter((id) => id !== product.id) : [...wishlist, product.id])}><Heart fill={saved ? 'currentColor' : 'none'} size={19} /></button>
           </div>
-          <button className="buy-button" onClick={() => { addCurrentVariantToCart(); navigate('/checkout') }}>BUY NOW <ArrowRight size={16} /></button>
+          <button className="buy-button" onClick={() => { addCurrentVariantToCart(); navigate('/checkout') }}>{t('buyNow')} <ArrowRight size={16} /></button>
           <form className="pin-checker" onSubmit={checkPin}><label htmlFor="pin-code">Check delivery availability</label><div><input id="pin-code" inputMode="numeric" maxLength={6} placeholder="6-digit PIN code" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, ''))} /><button type="submit">CHECK</button></div>{pinMessage && <p role="status">{pinMessage}</p>}</form>
           <details className="product-accordion"><summary>Description & details</summary><p>{product.description}</p><p>{product.material}</p><p>Dimensions and care information to be confirmed.</p></details>
           <details className="product-accordion"><summary>Delivery & returns</summary><p>Delivery estimates and return terms will be published when fulfilment is configured.</p></details>
@@ -272,12 +285,16 @@ function ProductPage({ product, products, navigate, cart, setCart, wishlist, set
 }
 
 function CartPage({ cart, setCart, navigate, products }: Pick<Props, 'cart' | 'setCart' | 'navigate' | 'products'>) {
+  const { formatMoney } = useLocalization()
   const [coupon, setCoupon] = useState('')
   const [couponMessage, setCouponMessage] = useState('')
   const updateLine = (index: number, quantity: number) => setCart(cart.map((line, i) => i === index ? { ...line, quantity } : line).filter((line) => line.quantity > 0))
   const lookup = (id: string) => products.find((product) => product.id === id)
   const validLines = cart.map((line) => ({ line, product: lookup(line.productId) })).filter((item): item is { line: CartLine; product: CatalogProduct } => Boolean(item.product))
   const totalItems = cart.reduce((total, item) => total + item.quantity, 0)
+  const subtotal = validLines.every(({ product }) => product.price !== null)
+    ? validLines.reduce((sum, { line, product }) => sum + (product.price ?? 0) * line.quantity, 0)
+    : null
   const updateVariant = (index: number, patch: Partial<Pick<CartLine, 'color' | 'size'>>) => {
     const updated = cart.map((line, lineIndex) => lineIndex === index ? { ...line, ...patch } : line)
     const current = updated[index]
@@ -290,25 +307,26 @@ function CartPage({ cart, setCart, navigate, products }: Pick<Props, 'cart' | 's
     setCart(updated)
   }
   return <div className="commerce-page">
-    <nav className="breadcrumbs"><button onClick={() => navigate('/')}>Home</button><ChevronRight size={14} /><span>Shopping bag</span></nav>
-    <PageTitle eyebrow="YOUR SELECTION" title="Shopping Bag" copy={`${totalItems} ${totalItems === 1 ? 'piece' : 'pieces'} in your bag`} />
+    <nav className="breadcrumbs"><button onClick={() => navigate('/')}>{t('home')}</button><ChevronRight size={14} /><span>{t('shoppingBag')}</span></nav>
+    <PageTitle eyebrow="YOUR SELECTION" title={t('shoppingBag')} copy={`${totalItems} ${totalItems === 1 ? 'piece' : 'pieces'} in your bag`} />
     {!validLines.length ? <div className="empty-state"><ShoppingBag size={36} /><h2>Your bag is waiting</h2><p>Discover thoughtfully designed everyday essentials.</p><button className="primary-button" onClick={() => navigate('/collections/all')}>CONTINUE SHOPPING</button></div> :
       <div className="cart-layout"><div className="cart-lines">{validLines.map(({ line, product }, index) => <article className="cart-line" key={`${line.productId}-${line.color}-${line.size}`}>
         <button className="cart-line-image" onClick={() => navigate(productPath(product))}><img src={product.images[0]} alt={product.name} /></button>
-        <div className="cart-line-info"><button className="cart-line-name" onClick={() => navigate(productPath(product))}>{product.name}</button><p>{money(product.price)}</p>
-          <div className="cart-variants"><label>Colour<select value={line.color} onChange={(event) => updateVariant(index, { color: event.target.value })}>{product.colors.map((color) => <option key={color}>{color}</option>)}</select></label><label>Size<select value={line.size} onChange={(event) => updateVariant(index, { size: event.target.value })}>{product.sizes.map((size) => <option key={size}>{size}</option>)}</select></label></div>
+        <div className="cart-line-info"><button className="cart-line-name" onClick={() => navigate(productPath(product))}>{product.name}</button><p>{product.price === null ? t('pricePending') : formatMoney(product.price / 100)}</p>
+          <div className="cart-variants"><label>{t('colour')}<select value={line.color} onChange={(event) => updateVariant(index, { color: event.target.value })}>{product.colors.map((color) => <option key={color}>{color}</option>)}</select></label><label>{t('size')}<select value={line.size} onChange={(event) => updateVariant(index, { size: event.target.value })}>{product.sizes.map((size) => <option key={size}>{size}</option>)}</select></label></div>
           <div className="quantity-control"><button aria-label="Decrease quantity" onClick={() => updateLine(index, line.quantity - 1)}><Minus size={14} /></button><span>{line.quantity}</span><button aria-label="Increase quantity" onClick={() => updateLine(index, line.quantity + 1)}><Plus size={14} /></button></div>
-        </div><button className="remove-line" onClick={() => updateLine(index, 0)}>REMOVE</button>
+        </div><button className="remove-line" onClick={() => updateLine(index, 0)}>{t('remove')}</button>
       </article>)}</div>
-      <aside className="order-summary"><h2>Order Summary</h2><div className="summary-row"><span>Subtotal</span><span>To be confirmed</span></div><div className="summary-row"><span>Shipping</span><span>Calculated later</span></div>
-        <form className="coupon-form" onSubmit={(event) => { event.preventDefault(); setCouponMessage(coupon.trim() ? 'Coupon validation will be available with the commerce backend.' : 'Enter a coupon code.') }}><label htmlFor="coupon">Promo code</label><div><input id="coupon" value={coupon} onChange={(event) => setCoupon(event.target.value)} placeholder="Enter code" /><button type="submit">APPLY</button></div>{couponMessage && <p role="status">{couponMessage}</p>}</form>
-        <p className="summary-note">Final pricing, taxes and delivery charges are not configured yet.</p><button className="primary-button full-button" onClick={() => navigate('/checkout')}>CONTINUE TO CHECKOUT <ArrowRight size={16} /></button>
-        <button className="continue-link" onClick={() => navigate('/collections/all')}><ArrowLeft size={15} /> Continue shopping</button>
+      <aside className="order-summary"><h2>{t('orderSummary')}</h2><div className="summary-row"><span>{t('subtotal')}</span><span>{subtotal === null ? t('pricePending') : formatMoney(subtotal / 100)}</span></div><div className="summary-row"><span>{t('shipping')}</span><span>{t('shippingZero')}</span></div>
+        <form className="coupon-form" onSubmit={(event) => { event.preventDefault(); setCouponMessage(coupon.trim() ? t('couponValidationPending') : t('invalidCoupon')) }}><label htmlFor="coupon">{t('promoCode')}</label><div><input id="coupon" value={coupon} onChange={(event) => setCoupon(event.target.value)} placeholder={t('promoCode')} /><button type="submit">{t('apply')}</button></div>{couponMessage && <p role="status">{couponMessage}</p>}</form>
+        <p className="summary-note">{t('taxesNotConfigured')}. {t('indicativePrices')}</p><button className="primary-button full-button" onClick={() => navigate('/checkout')}>{t('checkout')} <ArrowRight size={16} /></button>
+        <button className="continue-link" onClick={() => navigate('/collections/all')}><ArrowLeft size={15} /> {t('continueShopping')}</button>
       </aside></div>}
   </div>
 }
 
 function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalogNotice }: Pick<Props, 'cart' | 'setCart' | 'navigate' | 'products' | 'checkoutReady' | 'catalogNotice'>) {
+  const { countryCode, country, countries, setCountryCode, formatMoney } = useLocalization()
   const [form, setForm] = useState<CheckoutForm>({ email: '', phone: '', fullName: '', address: '', addressLine2: '', city: '', state: '', pinCode: '' })
   const [mode, setMode] = useState<CheckoutMode>('guest')
   const [checkoutSession, setCheckoutSession] = useState<CheckoutSession | null>(null)
@@ -328,7 +346,11 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
     setMessage('')
     setBusy(true)
     try {
-      const phone = normalizePhoneNumber(form.phone)
+      if (countryCode !== 'IN') {
+        setMessage(t('internationalPreview'))
+        return
+      }
+      const phone = normalizePhoneNumber(form.phone, country.callingCode)
       setForm((current) => ({ ...current, phone }))
       await requestMagicCode(phone)
       setOtpSent(true)
@@ -337,7 +359,8 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
       setSavedAddressId('')
       setMessage('A verification code has been sent to your mobile.')
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'A verification code could not be sent.')
+      const errorText = error instanceof Error ? error.message : ''
+      setMessage(errorText === 'Enter a valid mobile number with its country code.' ? t('invalidPhone') : errorText || 'A verification code could not be sent.')
     } finally {
       setBusy(false)
     }
@@ -347,7 +370,11 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
     setMessage('')
     setBusy(true)
     try {
-      const phone = normalizePhoneNumber(form.phone)
+      if (countryCode !== 'IN') {
+        setMessage(t('internationalPreview'))
+        return
+      }
+      const phone = normalizePhoneNumber(form.phone, country.callingCode)
       const details = await verifyMagicCode(phone, otpCode)
       setPhoneVerified(true)
       setAddresses(details.addresses)
@@ -372,11 +399,12 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
           pinCode: defaultAddress.postalCode,
         }))
       }
-      setMessage(details.addresses.length
-        ? 'Mobile verified. Your saved delivery details are ready.'
-        : 'Mobile verified. Enter your delivery details to continue.')
+        setMessage(details.addresses.length
+          ? 'Mobile verified. Your saved delivery details are ready.'
+          : 'Mobile verified. Enter your delivery details to continue.')
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Mobile verification failed.')
+      const errorText = error instanceof Error ? error.message : ''
+      setMessage(errorText === 'Enter a valid mobile number with its country code.' ? t('invalidPhone') : errorText || 'Mobile verification failed.')
     } finally {
       setBusy(false)
     }
@@ -405,11 +433,15 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
       return
     }
     if (!cart.length) {
-      setMessage('Your shopping bag is empty.')
+      setMessage(t('emptyBagValidation'))
       return
     }
     if (mode === 'magic' && !phoneVerified) {
-      setMessage('Verify your mobile number before placing this order.')
+      setMessage(t('verifyMobileBefore'))
+      return
+    }
+    if (countryCode !== 'IN') {
+      setMessage(t('internationalPreview'))
       return
     }
 
@@ -422,7 +454,7 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
         flow: mode,
         sessionId: session.sessionId,
         sessionToken: session.token,
-        phone: normalizePhoneNumber(form.phone),
+        phone: normalizePhoneNumber(form.phone, country.callingCode),
         savedAddressId: savedAddressId || null,
         items: cart,
       })
@@ -433,21 +465,21 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
       if (errorMessage.includes('session expired') || errorMessage.includes('session is invalid')) {
         setCheckoutSession(null)
       }
-      setMessage(errorMessage)
+      setMessage(errorMessage === 'Order placement could not be completed.' ? t('orderFailed') : errorMessage)
     } finally {
       setBusy(false)
     }
   }
   const fields: { key: keyof CheckoutForm; label: string; type: string; wide?: boolean; autoComplete?: string }[] = [
-    { key: 'email', label: 'Email address', type: 'email', autoComplete: 'email' },
-    { key: 'fullName', label: 'Full name', type: 'text', autoComplete: 'name' },
-    { key: 'address', label: 'Street address', type: 'text', wide: true, autoComplete: 'address-line1' },
-    { key: 'addressLine2', label: 'Apartment, suite, etc. (optional)', type: 'text', wide: true, autoComplete: 'address-line2' },
-    { key: 'city', label: 'City', type: 'text', autoComplete: 'address-level2' },
-    { key: 'state', label: 'State', type: 'text', autoComplete: 'address-level1' },
-    { key: 'pinCode', label: 'PIN code', type: 'text', autoComplete: 'postal-code' },
+    { key: 'email', label: t('email'), type: 'email', autoComplete: 'email' },
+    { key: 'fullName', label: t('fullName'), type: 'text', autoComplete: 'name' },
+    { key: 'address', label: t('streetAddress'), type: 'text', wide: true, autoComplete: 'address-line1' },
+    { key: 'addressLine2', label: t('addressLine2'), type: 'text', wide: true, autoComplete: 'address-line2' },
+    { key: 'city', label: t('city'), type: 'text', autoComplete: 'address-level2' },
+    { key: 'state', label: t('state'), type: 'text', autoComplete: 'address-level1' },
+    { key: 'pinCode', label: t('postalCode'), type: 'text', autoComplete: 'postal-code' },
   ]
-  if (mode === 'guest') fields.splice(1, 0, { key: 'phone', label: 'Mobile number', type: 'tel', autoComplete: 'tel' })
+  if (mode === 'guest') fields.splice(1, 0, { key: 'phone', label: t('mobile'), type: 'tel', autoComplete: 'tel' })
 
   const productLines = cart.map((line) => ({
     line,
@@ -460,33 +492,37 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
     : null
 
   return <div className="commerce-page">
-    <nav className="breadcrumbs"><button onClick={() => navigate('/')}>Home</button><ChevronRight size={14} /><button onClick={() => navigate('/cart')}>Shopping bag</button><ChevronRight size={14} /><span>Checkout</span></nav>
-    <PageTitle eyebrow="SECURE CHECKOUT" title="Delivery details" copy="Choose Magic Checkout for saved details after mobile verification, or continue as a guest." />
+    <nav className="breadcrumbs"><button onClick={() => navigate('/')}>{t('home')}</button><ChevronRight size={14} /><button onClick={() => navigate('/cart')}>{t('shoppingBag')}</button><ChevronRight size={14} /><span>{t('checkout')}</span></nav>
+    <PageTitle eyebrow={t('secureCheckout')} title={t('deliveryDetails')} copy={t('checkoutChoice')} />
     {!checkoutReady && <div className="notice-banner" role="status">{catalogNotice || 'Connecting securely to the live catalogue…'}</div>}
     {cart.length === 0 && <div className="notice-banner">Your shopping bag is empty. <button onClick={() => navigate('/collections/all')}>Browse the collection</button></div>}
     <form className="checkout-layout" onSubmit={submit}>
       <section className="checkout-form">
         <div className="checkout-mode-options" role="group" aria-label="Checkout type">
-          <button type="button" className={mode === 'magic' ? 'active' : ''} aria-pressed={mode === 'magic'} onClick={() => { setMode('magic'); setCheckoutSession(null); setMessage(''); setPhoneVerified(false); setOtpSent(false); setAddresses([]); setSavedAddressId('') }}>MAGIC CHECKOUT</button>
-          <button type="button" className={mode === 'guest' ? 'active' : ''} aria-pressed={mode === 'guest'} onClick={() => { setMode('guest'); setCheckoutSession(null); setMessage(''); setPhoneVerified(false); setOtpSent(false); setAddresses([]); setSavedAddressId('') }}>GUEST CHECKOUT</button>
+          <button type="button" className={mode === 'magic' ? 'active' : ''} aria-pressed={mode === 'magic'} disabled={countryCode !== 'IN'} onClick={() => { setMode('magic'); setCheckoutSession(null); setMessage(''); setPhoneVerified(false); setOtpSent(false); setAddresses([]); setSavedAddressId('') }}>{t('magicCheckout')}</button>
+          <button type="button" className={mode === 'guest' ? 'active' : ''} aria-pressed={mode === 'guest'} onClick={() => { setMode('guest'); setCheckoutSession(null); setMessage(''); setPhoneVerified(false); setOtpSent(false); setAddresses([]); setSavedAddressId('') }}>{t('guestCheckout')}</button>
         </div>
         {mode === 'magic' && <section className="magic-otp-panel">
           <p>Verify your mobile number to retrieve saved delivery details.</p>
-          <label>Mobile number<input type="tel" required autoComplete="tel" value={form.phone} readOnly={phoneVerified} onChange={(event) => update('phone', event.target.value)} /></label>
-          {!phoneVerified && <button type="button" className="secondary-button" disabled={busy} onClick={sendCode}>{otpSent ? 'RESEND CODE' : 'SEND VERIFICATION CODE'}</button>}
-          {otpSent && !phoneVerified && <div className="otp-entry"><label>6-digit verification code<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otpCode} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, ''))} /></label><button type="button" className="secondary-button" disabled={busy || otpCode.length !== 6} onClick={verifyCode}>VERIFY MOBILE</button></div>}
+          <label>{t('mobile')}<input type="tel" required autoComplete="tel" value={form.phone} readOnly={phoneVerified} onChange={(event) => update('phone', event.target.value)} /></label>
+          {!phoneVerified && <button type="button" className="secondary-button" disabled={busy} onClick={sendCode}>{otpSent ? 'RESEND CODE' : t('sendCode')}</button>}
+          {otpSent && !phoneVerified && <div className="otp-entry"><label>{t('sixDigitCode')}<input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otpCode} onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, ''))} /></label><button type="button" className="secondary-button" disabled={busy || otpCode.length !== 6} onClick={verifyCode}>{t('verifyMobile')}</button></div>}
           {phoneVerified && <p className="verified-message" role="status">Mobile number verified.</p>}
         </section>}
-        <h2>Contact & delivery address</h2>
+        <h2>{t('contactDelivery')}</h2>
         {mode === 'magic' && phoneVerified && addresses.length > 0 && <label className="saved-address-select">Saved delivery address<select value={savedAddressId} onChange={(event) => selectAddress(event.target.value)}><option value="">Enter a new address</option>{addresses.map((address) => <option value={address.id} key={address.id}>{address.recipientName} · {address.line1}, {address.city}{address.isDefault ? ' · Default' : ''}</option>)}</select></label>}
-        <div className="checkout-fields">{fields.map(({ key, label, type, wide, autoComplete }) => <label key={key} className={wide ? 'field-wide' : ''}>{label}<input required={key !== 'addressLine2'} type={type} inputMode={key === 'pinCode' ? 'numeric' : undefined} maxLength={key === 'pinCode' ? 6 : undefined} value={form[key]} onChange={(event) => update(key, event.target.value)} autoComplete={autoComplete} readOnly={key === 'phone' && mode === 'magic' && phoneVerified} /></label>)}</div>
-        <h2>Order placement</h2><div className="payment-pending"><p>Your order will be recorded securely. No payment is collected at this stage.</p><span>Shipping and taxes are not configured and are not included in the merchandise subtotal.</span></div>
-        {cart.length > 0 && subtotal === null && <p className="form-message" role="status">Checkout is unavailable until every item has a confirmed price and available stock.</p>}
+        <div className="checkout-fields">
+          <label className="field-wide">{t('country')}<select value={countryCode} onChange={(event) => setCountryCode(event.target.value as typeof countryCode)}>{countries.map((option) => <option value={option.code} key={option.code}>{option.name}</option>)}</select></label>
+          {fields.map(({ key, label, type, wide, autoComplete }) => <label key={key} className={wide ? 'field-wide' : ''}>{label}<input required={key !== 'addressLine2'} type={type} value={form[key]} onChange={(event) => update(key, event.target.value)} autoComplete={autoComplete} readOnly={key === 'phone' && mode === 'magic' && phoneVerified} /></label>)}
+        </div>
+        {countryCode !== 'IN' && <p className="notice-banner" role="status">{t('internationalPreview')}</p>}
+        <h2>{t('orderPlacement')}</h2><div className="payment-pending"><p>{t('noPaymentCollected')}</p><span>{t('shippingZero')}. {t('taxesNotConfigured')}.</span></div>
+        {cart.length > 0 && subtotal === null && <p className="form-message" role="status">{t('priceStockMissing')}</p>}
         {message && <p className="form-message" role="alert">{message}</p>}
-        <button className="primary-button checkout-submit" type="submit" disabled={!checkoutReady || busy || cart.length === 0 || subtotal === null || (mode === 'magic' && !phoneVerified)}>{busy ? 'PLEASE WAIT…' : 'PLACE ORDER'} <ArrowRight size={16} /></button>
+        <button className="primary-button checkout-submit" type="submit" disabled={!checkoutReady || busy || cart.length === 0 || subtotal === null || countryCode !== 'IN' || (mode === 'magic' && !phoneVerified)}>{busy ? t('waiting') : t('placeOrder')} <ArrowRight size={16} /></button>
       </section>
-      <aside className="order-summary"><h2>Order Summary</h2>{productLines.map(({ line, product }) => <div className="summary-product" key={`${line.productId}-${line.color}-${line.size}`}><img src={product.images[0]} alt="" /><div><p>{product.name}</p><span>{line.color} · Qty {line.quantity}</span></div><span>{money(product.price)}</span></div>)}
-        <div className="summary-row"><span>Merchandise subtotal</span><span>{subtotal === null ? 'Price to be announced' : money(subtotal)}</span></div><div className="summary-row"><span>Shipping & taxes</span><span>Not included</span></div><p className="summary-note">Orders are accepted only after price and stock are verified. No payment is collected.</p>
+      <aside className="order-summary"><h2>{t('orderSummary')}</h2>{productLines.map(({ line, product }) => <div className="summary-product" key={`${line.productId}-${line.color}-${line.size}`}><img src={product.images[0]} alt="" /><div><p>{product.name}</p><span>{line.color} · Qty {line.quantity}</span></div><span>{product.price === null ? t('pricePending') : formatMoney(product.price / 100)}</span></div>)}
+        <div className="summary-row"><span>{t('subtotal')}</span><span>{subtotal === null ? t('pricePending') : formatMoney(subtotal / 100)}</span></div><div className="summary-row"><span>{t('shipping')}</span><span>{t('shippingZero')}</span></div><div className="summary-row"><span>{t('taxesNotConfigured')}</span><span>—</span></div><p className="summary-note">{t('indicativePrices')} {t('noPaymentCollected')}</p>
       </aside>
     </form>
   </div>
@@ -494,7 +530,7 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
 
 const information: Record<string, { title: string; paragraphs: string[] }> = {
   about: { title: 'About PELEINO FIRENZE', paragraphs: ['At PELEINO FIRENZE, we believe exceptional accessories are defined by thoughtful design, refined materials and attention to every detail.', 'We are building a considered collection of timeless essentials for modern living. Product and company details will be updated as the brand catalogue is finalised.'] },
-  contact: { title: 'Contact Us', paragraphs: ['Our customer care contact details are being configured.', 'Please check back soon for verified email, telephone and store information.'] },
+  contact: { title: 'Contact Us', paragraphs: ['Our address is listed below.', 'Email and telephone details will be added once confirmed.'] },
   faq: { title: 'Frequently Asked Questions', paragraphs: ['When will orders open? We are preparing the catalogue and checkout experience.', 'How do I check delivery? PIN code estimates will be available after shipping services are configured.', 'Can I return an item? Return terms will be published before orders open.'] },
   privacy: { title: 'Privacy Policy', paragraphs: ['Checkout stores the name, mobile number, email address, delivery address and order details needed to process an order. Magic Checkout uses mobile OTP verification through Supabase Auth; guest checkout does not require OTP or registration.', 'This notice is not a complete privacy policy. Before accepting public orders, publish verified business contact details, retention periods, data-subject rights and the applicable legal basis for processing.'] },
   terms: { title: 'Terms & Conditions', paragraphs: ['Orders can be recorded only for products with verified prices and available inventory. No online payment, tax calculation or shipping service is currently connected.', 'Publish complete terms of sale, delivery charges, cancellation and return rules before accepting public orders.'] },
@@ -536,6 +572,7 @@ function TrackOrderPage({ navigate }: { navigate: Props['navigate'] }) {
 export default function CommercePage(props: Props) {
   const { path, search, navigate, cart, setCart, wishlist, setWishlist } = props
   const { products } = props
+  const { countryCode } = useLocalization()
   const parts = path.split('/').filter(Boolean)
 
   if (parts[0] === 'products' && parts[1]) {
@@ -547,7 +584,7 @@ export default function CommercePage(props: Props) {
     if (slug === 'sale') return <InfoPage slug="sale" navigate={navigate} />
     const products = slug === 'all' || slug === 'collections'
       ? props.products
-      : props.products.filter((product) => product.category === slug || product.tags.includes(slug) || product.collections.some((collection) => collectionSlug(collection) === slug))
+      : props.products.filter((product) => matchesCollection(product, slug))
     const title = categoryLabels[slug] || (slug === 'all' ? 'Shop All' : slug.replaceAll('-', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()))
     return <ListingPage products={products} title={title} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />
   }
@@ -556,14 +593,14 @@ export default function CommercePage(props: Props) {
     const results = query ? products.filter((product) => `${product.name} ${product.category} ${product.collections.join(' ')} ${product.tags.join(' ')}`.toLowerCase().includes(query.toLowerCase())) : []
     return <div className="commerce-page"><PageTitle eyebrow="SEARCH" title={query ? `Results for “${query}”` : 'Search'} copy={query ? `${results.length} matching pieces` : 'Enter a name, category or collection to explore.'} />
       <form className="results-search" onSubmit={(event) => { event.preventDefault(); const value = new FormData(event.currentTarget).get('q'); navigate(`/search?q=${encodeURIComponent(String(value || ''))}`) }}><Search size={18} /><input name="q" defaultValue={query} placeholder="Search collections and essentials" /><button>SEARCH</button></form>
-      {results.length ? <div className="catalog-grid">{results.map((product) => <ProductCard key={product.id} product={product} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />)}</div> : query ? <div className="empty-state"><p>No matching products found.</p><button className="text-link" onClick={()=>navigate('/collections/all')}>BROWSE ALL PIECES</button></div> : <div className="search-suggestions"><span>Explore</span>{['Men','Women','Accessories','Travel'].map((item)=><button key={item} onClick={()=>navigate(`/collections/${item.toLowerCase()}`)}>{item}<ArrowRight size={14}/></button>)}</div>}
+      {results.length ? <div className="catalog-grid">{results.map((product) => <ProductCard key={product.id} product={product} navigate={navigate} wishlist={wishlist} setWishlist={setWishlist} />)}</div> : query ? <div className="empty-state"><p>No matching products found.</p><button className="text-link" onClick={()=>navigate('/collections/all')}>BROWSE ALL PIECES</button></div> : <div className="search-suggestions"><span>Explore</span>{[['Backpacks','backpacks'],['Sling Bags','sling-bags'],["Ladies' Bags",'ladies-bags']].map(([label, slug])=><button key={slug} onClick={()=>navigate(`/collections/${slug}`)}>{label}<ArrowRight size={14}/></button>)}</div>}
     </div>
   }
   if (path === '/cart') return <CartPage cart={cart} setCart={setCart} navigate={navigate} products={products} />
-  if (path === '/checkout') return <CheckoutPage cart={cart} setCart={setCart} navigate={navigate} products={products} checkoutReady={props.checkoutReady} catalogNotice={props.catalogNotice} />
+  if (path === '/checkout') return <CheckoutPage key={countryCode} cart={cart} setCart={setCart} navigate={navigate} products={products} checkoutReady={props.checkoutReady} catalogNotice={props.catalogNotice} />
   if (path === '/order-confirmation') {
     const orderNumber = new URLSearchParams(search).get('number')
-    return <div className="commerce-page"><PageTitle eyebrow="ORDER STATUS" title={orderNumber ? 'Your order has been placed' : 'No order has been placed'} copy={orderNumber ? `Order reference ${orderNumber}. No payment was collected.` : 'No order confirmation was found.'} /><div className="empty-state"><p>Payment, tax calculation and shipping are not configured. Customer care will need to confirm next steps.</p><button className="primary-button" onClick={() => navigate('/collections/all')}>CONTINUE SHOPPING</button></div></div>
+    return <div className="commerce-page"><PageTitle eyebrow="ORDER STATUS" title={orderNumber ? t('orderPlaced') : t('noOrder')} copy={orderNumber ? `${t('orderReference')} ${orderNumber}. ${t('noPaymentCollected')}` : t('noOrderConfirmation')} /><div className="empty-state"><p>{t('noPaymentCollected')} {t('taxesNotConfigured')}.</p><button className="primary-button" onClick={() => navigate('/collections/all')}>{t('continueShopping')}</button></div></div>
   }
   if (path === '/wishlist') return <WishlistPage wishlist={wishlist} setWishlist={setWishlist} navigate={navigate} products={products} />
   if (path === '/account' || path.startsWith('/account/login') || path.startsWith('/account/register')) return <AccountPage navigate={navigate} />
@@ -578,8 +615,8 @@ export default function CommercePage(props: Props) {
 
 function InfoPage({ slug, navigate }: { slug: string; navigate: Props['navigate'] }) {
   const page = information[slug]
-  return <div className="commerce-page info-page"><nav className="breadcrumbs"><button onClick={()=>navigate('/')}>Home</button><ChevronRight size={14}/><span>{page.title}</span></nav><PageTitle eyebrow="PELEINO FIRENZE" title={page.title} />
-    <div className="info-copy">{page.paragraphs.map((paragraph)=><p key={paragraph}>{paragraph}</p>)}{slug === 'contact' && <p>Contact: details to be configured.</p>}<button className="text-link" onClick={()=>navigate('/collections/all')}>CONTINUE EXPLORING <ArrowRight size={15}/></button></div>
+  return <div className="commerce-page info-page"><nav className="breadcrumbs"><button onClick={()=>navigate('/')}>{t('home')}</button><ChevronRight size={14}/><span>{page.title}</span></nav><PageTitle eyebrow="PELEINO FIRENZE" title={page.title} />
+    <div className="info-copy">{page.paragraphs.map((paragraph)=><p key={paragraph}>{paragraph}</p>)}{slug === 'contact' && <p>{brand.contactAddress}</p>}<button className="text-link" onClick={()=>navigate('/collections/all')}>CONTINUE EXPLORING <ArrowRight size={15}/></button></div>
   </div>
 }
 

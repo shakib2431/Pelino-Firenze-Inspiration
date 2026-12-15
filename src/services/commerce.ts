@@ -88,14 +88,18 @@ async function invokeFunction<T>(name: string, body?: Record<string, unknown>): 
   return data
 }
 
-export function normalizePhoneNumber(value: string): string {
+export function normalizePhoneNumber(value: string, defaultCallingCode = '91'): string {
   const compact = value.trim().replace(/[()\s-]/g, '')
   if (/^\+[1-9]\d{7,14}$/.test(compact)) return compact
 
   const digits = compact.replace(/\D/g, '')
-  if (/^\d{10}$/.test(digits)) return `+91${digits}`
-  if (/^0\d{10}$/.test(digits)) return `+91${digits.slice(1)}`
-  if (/^91\d{10}$/.test(digits)) return `+${digits}`
+  if (digits.startsWith(defaultCallingCode) && digits.length >= defaultCallingCode.length + 7 && digits.length <= 15) {
+    return `+${digits}`
+  }
+  const nationalNumber = digits.startsWith('0') ? digits.slice(1) : digits
+  if (/^\d{7,11}$/.test(nationalNumber) && /^\d{1,3}$/.test(defaultCallingCode)) {
+    return `+${defaultCallingCode}${nationalNumber}`
+  }
 
   throw new Error('Enter a valid mobile number with its country code.')
 }

@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowRight, ChevronDown, ChevronRight, Heart, Menu, Search, ShoppingBag,
-  UserRound, X, Gem, Ruler, BriefcaseBusiness, Gift,
+  UserRound, X, Gem, Ruler, BriefcaseBusiness, Gift, Globe2,
   Plus, Minus,
 } from 'lucide-react'
+import { translate as t } from './i18n'
 import { brand, campaignImageUrl, categories, heroSlides, imageUrl, resolveSwatchColor } from './data/site'
 import { catalog, productBySlug } from './data/catalog'
 import CommercePage, { type CartLine } from './components/CommercePage'
 import AdminPage from './components/AdminPage'
 import { loadCatalog } from './services/catalog'
 import { supabase } from './services/supabase'
+import { LocalizationProvider } from './LocalizationProvider'
+import { useLocalization } from './localization-context'
 import './App.css'
 
 const announcements = [
   'Premium Leather Craftsmanship.',
-  'Complimentary Shipping Across India.',
+  'Shipping charges are not configured.',
   'Discover the PELEINO FIRENZE Collection.',
 ]
 
@@ -71,7 +74,11 @@ function readProductIds(key: string): string[] {
   }
 }
 
-function App() {
+function Storefront() {
+  const {
+    countryCode, language, currency, rateStatus, displayCurrency,
+    countries, languages, setCountryCode, setLanguage, formatMoney,
+  } = useLocalization()
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
   const [currentSearch, setCurrentSearch] = useState(window.location.search)
   const [storeProducts, setStoreProducts] = useState(catalog)
@@ -250,7 +257,23 @@ function App() {
   return (
     <>
       <div className="announcement" role="region" aria-label="Announcements">
-        <p key={announcement}>{announcements[announcement]}</p>
+        <p key={announcement}>{announcement === 1 ? t('shippingNotice') : announcements[announcement]}</p>
+      </div>
+      <div className="localization-strip">
+        <p>{t('indicativePrices')} {rateStatus === 'loading' ? t('ratesLoading') : rateStatus === 'fallback' ? t('ratesFallback') : rateStatus === 'unavailable' ? t('ratesUnavailable') : ''}</p>
+        <div className="locale-selectors">
+          <label><Globe2 size={14} aria-hidden="true" /><span className="sr-only">{t('country')}</span>
+            <select aria-label={t('country')} value={countryCode} onChange={(event) => setCountryCode(event.target.value as typeof countryCode)}>
+              {countries.map((country) => <option value={country.code} key={country.code}>{country.name} · {country.currency}</option>)}
+            </select>
+          </label>
+          <label><span className="sr-only">{t('language')}</span>
+            <select aria-label={t('language')} value={language} onChange={(event) => setLanguage(event.target.value as typeof language)}>
+              {languages.map((option) => <option value={option.code} key={option.code}>{option.name}</option>)}
+            </select>
+          </label>
+          {displayCurrency !== currency && <span className="currency-fallback" role="status">{t('ratesUnavailable')}</span>}
+        </div>
       </div>
       {catalogNotice && <div className="storefront-status" role="status">{catalogNotice}</div>}
 
@@ -262,15 +285,20 @@ function App() {
           <img className="brand-logo" src="/pelino-logo.png" alt="" />
         </a>
         <nav className="desktop-nav" aria-label="Primary navigation">
-          {['Shop', 'Men', 'Women', 'Accessories', 'Travel', 'Collections', 'Sale', 'Best Sellers'].map((item) => (
+          {[
+            { key: 'shop', path: 'all' },
+            { key: 'backpacks', path: 'backpacks' },
+            { key: 'slingBags', path: 'sling-bags' },
+            { key: 'ladiesBags', path: 'ladies-bags' },
+          ].map(({ key, path }) => (
             <button
-              key={item}
-              className={`nav-link${item === 'Sale' ? ' nav-link-sale' : ''}`}
-              onMouseEnter={() => setMegaOpen(item === 'Shop' || item === 'Men' || item === 'Women')}
-              aria-expanded={item === 'Shop' ? megaOpen : undefined}
-              onClick={() => item === 'Shop' ? setMegaOpen(true) : navigate(`/collections/${item.toLowerCase().replaceAll(' ', '-')}`)}
+              key={key}
+              className="nav-link"
+              onMouseEnter={() => setMegaOpen(key === 'shop')}
+              aria-expanded={key === 'shop' ? megaOpen : undefined}
+              onClick={() => key === 'shop' ? setMegaOpen(true) : navigate(`/collections/${path}`)}
             >
-              {item}{item === 'Shop' && <ChevronDown size={12} />}
+              {t(key)}{key === 'shop' && <ChevronDown size={12} />}
             </button>
           ))}
         </nav>
@@ -288,22 +316,15 @@ function App() {
         <div className="mega-menu" onMouseLeave={() => setMegaOpen(false)}>
           <button className="mega-close" aria-label="Close shop menu" onClick={() => setMegaOpen(false)}><X size={17} /></button>
           <div className="mega-grid">
-            {[
-              ['MEN', ['Wallets', 'Crossbody Bags', 'Laptop Bags', 'Backpacks', 'Belts', 'Bundles', 'Pouches']],
-              ['WOMEN', ['Wallets', 'Handbags', 'Sling Bags', 'Shoulder Bags', 'Backpacks', 'Coin Cases', 'Bundles', 'Bag Charms', 'Tote Bags', 'Beauty Organisers']],
-              ['CASES', ['Watch Cases', 'Pen Cases', 'Card Cases', 'Key Cases', 'Key Rings', 'Lipstick Cases', 'Sunglass Cases']],
-              ['ACCESSORIES', ['Chest Harness Bags', 'Laptop & iPad Covers', 'Waist Pouches', 'Portfolio Bags', 'Living Essentials', 'Gift Hampers', 'Mesh Pouches']],
-              ['TRAVEL', ['Duffel Bags', 'Toiletry Bags', 'Passport Wallets', 'Makeup & Jewellery Organisers']],
-              ['COLLECTIONS', ['Suede Stories', 'Darling', 'Her Vanity', 'Botanica', '9 to 9', 'Transit', 'Luxury Essentials']],
-            ].map(([title, links]) => (
-              <div className="mega-column" key={title as string}>
-                <h3>{title as string}</h3>
-                {(links as string[]).map((link) => <a href={`/collections/${slugify(link)}`} key={link} onClick={(event) => { event.preventDefault(); navigate(`/collections/${slugify(link)}`) }}>{link}</a>)}
-              </div>
-            ))}
-            <a className="mega-feature" href="/collections/collections" onClick={(event) => { event.preventDefault(); navigate('/collections/collections') }}>
-              <img src={imageUrl('photo-1590874103328-eac38a683ce7', 700)} alt="PELEINO FIRENZE collection" />
-              <span>New Collection <ArrowRight size={16} /></span>
+            <div className="mega-column">
+              <h3>THE PELEINO COLLECTION</h3>
+              {[['backpacks', 'backpacks'], ['slingBags', 'sling-bags'], ['ladiesBags', 'ladies-bags']].map(([key, path]) => (
+                <a href={`/collections/${path}`} key={path} onClick={(event) => { event.preventDefault(); navigate(`/collections/${path}`) }}>{t(key)}</a>
+              ))}
+            </div>
+            <a className="mega-feature" href="/collections/all" onClick={(event) => { event.preventDefault(); navigate('/collections/all') }}>
+              <img src={imageUrl('photo-1590874103328-eac38a683ce7', 700)} alt="A PELEINO FIRENZE bag" />
+              <span>Discover PELEINO FIRENZE <ArrowRight size={16} /></span>
             </a>
           </div>
         </div>
@@ -356,11 +377,14 @@ function App() {
         </section>
 
         <section className="section category-section" id="shop">
-          <div className="section-heading"><p>DISCOVER YOUR ESSENTIALS</p><h2>Shop by Category</h2></div>
+          <div className="section-heading">
+            <p>SHOP BY CATEGORY</p>
+            <h2 className="sr-only">Shop by category</h2>
+          </div>
           <nav className="category-grid" aria-label="Shop by category">
             {categories.map((category) => (
               <a className="category-card" href={`/collections/${slugify(category.name)}`} key={category.name} onClick={(event) => { event.preventDefault(); navigate(`/collections/${slugify(category.name)}`) }}>
-                <div className="category-image"><img src={category.image} alt={category.name} loading="lazy" /></div>
+                <div className="category-image"><img src={category.image} alt="" loading="lazy" /></div>
                 <h3>{category.name}</h3>
               </a>
             ))}
@@ -369,12 +393,15 @@ function App() {
 
         <section className="section loved-section">
           <div className="loved-heading">
-            <p className="eyebrow">CUSTOMER FAVOURITES</p>
-            <h2>Most-Loved PELEINO FIRENZE Pieces</h2>
+            <p className="eyebrow">THE PELEINO SIGNATURE</p>
+            <h2>Thoughtful bags for everyday life</h2>
           </div>
           <div className="loved-products">
             <div className="product-grid">
-              {storeProducts.slice(0, 4).map((product) => (
+              {storeProducts.filter((product) => (
+                ['men', 'women'].includes(product.category)
+                || product.tags.some((tag) => ['backpacks', 'handbags', 'shoulder-bags', 'sling-bags', 'tote-bags'].includes(tag))
+              )).slice(0, 4).map((product) => (
                 <article className="product-card" key={product.name}>
                   <div className="product-image">
                     <button className="product-image-link" onClick={() => navigate(`/products/${product.slug}`)} aria-label={`View ${product.name}`}><img src={product.images[0]} alt={product.name} loading="lazy" /></button>
@@ -382,30 +409,24 @@ function App() {
                     <button className="quick-view" onClick={(event) => { event.stopPropagation(); navigate(`/products/${product.slug}`) }}>VIEW DETAILS</button>
                   </div>
                   <h3>{product.name}</h3>
-                  <p className="price">{product.price === null ? 'Price to be announced' : `₹${product.price / 100}`}</p>
+                  <p className="price">{product.price === null ? t('pricePending') : formatMoney(product.price / 100)}</p>
                   <div className="loved-swatches" role="group" aria-label={`Preview colours: ${product.colors.join(', ')}`}>
                     {product.colors.map((color) => <span key={color} title={color} style={{ backgroundColor: resolveSwatchColor(color) }} />)}
                   </div>
                 </article>
               ))}
             </div>
-            <button className="loved-view-all" onClick={() => navigate('/collections/all')}>VIEW ALL FAVOURITES <ArrowRight size={15} /></button>
+            <button className="loved-view-all" onClick={() => navigate('/collections/all')}>SHOP ALL BAGS <ArrowRight size={15} /></button>
           </div>
         </section>
 
         <section className="section collections-section" id="collections">
-          <div className="section-heading"><p>CURATED WORLDS</p><h2>Explore Collections</h2></div>
+          <div className="section-heading"><p>PELEINO FIRENZE</p><h2>Find the bag that feels like you.</h2></div>
           <div className="collection-grid">
-            {[
-              ['New Arrivals', 'photo-1584917865442-de89df76afd3'],
-              ["Men's Collection", 'photo-1553062407-98eeb64c6a62'],
-              ["Women's Collection", 'photo-1590874103328-eac38a683ce7'],
-              ['Travel Collection', 'photo-1553531384-cc64ac80f931'],
-              ['Everyday Essentials', 'photo-1627123424574-724758594e93'],
-            ].map(([title, photo], index) => (
-              <a className={`collection-card collection-${index + 1}`} href={`/collections/${title === 'Travel Collection' ? 'travel' : title === "Men's Collection" ? 'men' : title === "Women's Collection" ? 'women' : 'collections'}`} key={title} onClick={(event) => { event.preventDefault(); navigate(`/collections/${title === 'Travel Collection' ? 'travel' : title === "Men's Collection" ? 'men' : title === "Women's Collection" ? 'women' : 'collections'}`) }}>
-                <img src={imageUrl(photo, 1000)} alt={title} loading="lazy" />
-                <div className="collection-overlay"><h3>{title}</h3></div>
+            {categories.map((category) => (
+              <a className="collection-card" href={`/collections/${slugify(category.name)}`} key={category.name} onClick={(event) => { event.preventDefault(); navigate(`/collections/${slugify(category.name)}`) }}>
+                <img src={category.image} alt={category.name} loading="lazy" />
+                <div className="collection-overlay"><h3>{category.name}</h3></div>
               </a>
             ))}
           </div>
@@ -413,15 +434,14 @@ function App() {
 
         <section className="gifting-section">
           <div className="gifting-copy">
-            <p className="eyebrow">THE PELINO GIFTING EDIT</p>
-            <h2>Give something they’ll keep close.</h2>
-            <p className="gifting-intro">Considered pieces for milestones, gestures and everyday moments.</p>
+            <p className="eyebrow">THE PELEINO FIRENZE STORY</p>
+            <h2>Your day. Your way.</h2>
+            <p className="gifting-intro">We design bags to bring thoughtful form and function to everyday life—pieces that feel considered, personal and ready to go wherever you do.</p>
             <div className="gifting-links">
               {[
-                ['01', 'Gifts for Him', 'Everyday pieces, thoughtfully chosen.', '/collections/men'],
-                ['02', 'Gifts for Her', 'Considered details for her daily edit.', '/collections/women'],
-                ['03', 'Corporate Gifting', 'A considered gesture for your team.', '/pages/gifting'],
-                ['04', 'Curated Gift Sets', 'A collection of pieces to make it personal.', '/collections/all'],
+                ['01', 'Backpacks', 'Room for wherever the day takes you.', '/collections/backpacks'],
+                ['02', 'Sling Bags', 'Keep what matters close at hand.', '/collections/sling-bags'],
+                ['03', "Ladies' Bags", 'A considered shape for your everyday.', '/collections/ladies-bags'],
               ].map(([number, gift, copy, path]) => (
                 <a href={path} key={gift} onClick={(event) => { event.preventDefault(); navigate(path) }}>
                   <span className="gift-number">{number}</span>
@@ -430,14 +450,14 @@ function App() {
                 </a>
               ))}
             </div>
-            <button className="gifting-cta" onClick={() => navigate('/pages/gifting')}>EXPLORE GIFTING <ArrowRight size={15} /></button>
+            <button className="gifting-cta" onClick={() => navigate('/collections/all')}>DISCOVER THE COLLECTION <ArrowRight size={15} /></button>
           </div>
           <div className="gifting-visual">
             <picture>
               <source media="(max-width: 820px)" srcSet={campaignImageUrl('20380721', 900, 1100)} />
               <img src={campaignImageUrl('20380721', 1400, 1200)} alt="A woman reaching into a cognac leather handbag" loading="lazy" />
             </picture>
-            <div className="gifting-image-caption"><span>THE ART OF GIVING</span><strong>Made meaningful, one detail at a time.</strong></div>
+            <div className="gifting-image-caption"><span>THE PELEINO SIGNATURE</span><strong>Made meaningful, one detail at a time.</strong></div>
           </div>
         </section>
 
@@ -472,7 +492,7 @@ function App() {
           <div className="story-copy">
             <p className="eyebrow">OUR STORY</p>
             <h2>Crafted to Become Timeless.</h2>
-            <p>At PELEINO FIRENZE, we believe exceptional accessories are defined by thoughtful design, refined materials and attention to every detail.</p>
+            <p>PELEINO FIRENZE is guided by a simple idea: everyday bags should feel as considered as the moments they carry.</p>
             <a className="text-link" href="#footer">DISCOVER OUR PHILOSOPHY <ArrowRight size={15} /></a>
           </div>
         </section>
@@ -482,7 +502,7 @@ function App() {
             [Gem, 'CONSIDERED MATERIALS', 'Refined textures and thoughtful finishes.'],
             [Ruler, 'TIMELESS DESIGN', 'Clean silhouettes with lasting appeal.'],
             [BriefcaseBusiness, 'EVERYDAY FUNCTION', 'Thoughtful details for modern routines.'],
-            [Gift, 'THE GIFTING EDIT', 'Pieces for personal and meaningful moments.'],
+            [Gift, 'CARRY WHAT MATTERS', 'Room for the essentials you bring along.'],
             [Heart, 'THE PELINO FEEL', 'Warm neutrals with a quietly distinctive finish.'],
           ].map(([Icon, title, copy]) => (
             <article key={title as string}><Icon size={25} strokeWidth={1.3} aria-hidden="true" /><h3>{title as string}</h3><p>{copy as string}</p></article>
@@ -491,7 +511,7 @@ function App() {
 
         <section className="newsletter-section">
           <p className="eyebrow">THE PELEINO FIRENZE WORLD</p>
-          <h2>Be Part of Something Timeless.</h2>
+          <h2>Find your everyday signature.</h2>
           {subscribed ? (
             <p className="success-message" role="status">{newsletterMessage}</p>
           ) : (
@@ -523,7 +543,7 @@ function App() {
             </div>
           </div>
           <div className="footer-links">
-            <h3>SHOP</h3>{['Men','Women','Accessories','Travel','Best Sellers','New Arrivals'].map((link)=><a href={`/collections/${slugify(link)}`} key={link} onClick={(event)=>{event.preventDefault();navigate(`/collections/${slugify(link)}`)}}>{link}</a>)}
+            <h3>SHOP</h3>{categories.map(({ name })=><a href={`/collections/${slugify(name)}`} key={name} onClick={(event)=>{event.preventDefault();navigate(`/collections/${slugify(name)}`)}}>{name}</a>)}
           </div>
           <div className="footer-links">
             <h3>CUSTOMER SUPPORT</h3>{[['About Us','/pages/about'],['Contact Us','/pages/contact'],['FAQs','/pages/faq'],['Track Order','/track-order'],['Corporate Gifting','/pages/gifting'],['My Account','/account'],['Order History','/account/orders']].map(([link,path])=><a href={path} key={link} onClick={(event)=>{event.preventDefault();navigate(path)}}>{link}</a>)}
@@ -532,7 +552,7 @@ function App() {
             <h3>POLICIES</h3>{[['Shipping Policy','/pages/shipping'],['Returns & Refunds','/pages/returns'],['Privacy Policy','/pages/privacy'],['Terms & Conditions','/pages/terms'],['Leather Care Guide','/pages/leather-care']].map(([link,path])=><a href={path} key={link} onClick={(event)=>{event.preventDefault();navigate(path)}}>{link}</a>)}
           </div>
         </div>
-        <div className="footer-bottom"><p>© 2026 PELEINO FIRENZE. All rights reserved.</p><p>{brand.contactEmail} · {brand.contactPhone}</p></div>
+        <div className="footer-bottom"><p>© 2026 PELEINO FIRENZE. All rights reserved.</p><p>{brand.contactAddress} · {brand.contactPhone}</p></div>
       </footer>
 
       {searchOpen && (
@@ -543,7 +563,7 @@ function App() {
             <form className="search-input-wrap" onSubmit={(event) => { event.preventDefault(); navigate(`/search?q=${encodeURIComponent(searchQuery)}`) }}><Search size={22} /><input autoFocus placeholder="What are you looking for?" aria-label="Search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} /><button type="button" onClick={() => setSearchQuery('')}>CLEAR</button><button type="submit" className="search-submit">SEARCH</button></form>
             <div className="suggested"><p>{searchQuery.trim() ? 'SUGGESTED PRODUCTS' : 'POPULAR SEARCHES'}</p>{searchQuery.trim()
               ? storeProducts.filter((product) => `${product.name} ${product.category} ${product.collections.join(' ')} ${product.tags.join(' ')}`.toLowerCase().includes(searchQuery.toLowerCase())).slice(0, 5).map((product) => <button key={product.id} onClick={() => navigate(`/products/${product.slug}`)}>{product.name}</button>)
-              : ['Shoulder Bags','Wallets','Laptop Bags','Travel','New Arrivals'].map((item)=><button key={item} onClick={() => navigate(`/search?q=${encodeURIComponent(item)}`)}>{item}</button>)}</div>
+              : ['Backpacks','Sling Bags',"Ladies' Bags"].map((item)=><button key={item} onClick={() => navigate(`/search?q=${encodeURIComponent(item)}`)}>{item}</button>)}</div>
           </div>
         </div>
       )}
@@ -552,9 +572,9 @@ function App() {
         <>
           <button className="drawer-backdrop" aria-label="Close cart" onClick={() => setCartOpen(false)} />
           <aside className="cart-drawer" role="dialog" aria-modal="true" aria-label="Shopping bag">
-            <div className="drawer-header"><h2>Shopping Bag <span>({cart.reduce((sum, item) => sum + item.quantity, 0)})</span></h2><button aria-label="Close cart" onClick={() => setCartOpen(false)}><X size={22} /></button></div>
-            {cart.length ? <div className="drawer-cart-content">{cart.map((line, index) => { const product = storeProducts.find((item) => item.id === line.productId); return product ? <div className="drawer-cart-line" key={`${line.productId}-${index}`}><img src={product.images[0]} alt="" /><div><strong>{product.name}</strong><span>{line.color} · Qty {line.quantity}</span><span>{product.price === null ? 'Price to be announced' : `₹${(product.price / 100).toLocaleString('en-IN')}`}</span></div><button aria-label={`Remove ${product.name}`} onClick={() => setCart(cart.filter((_, lineIndex) => lineIndex !== index))}><X size={16}/></button></div> : null })}<p className="drawer-note">Prices and availability will be confirmed before orders are enabled.</p><button className="primary-button full-button" onClick={() => navigate('/cart')}>VIEW BAG</button><button className="continue-link" onClick={() => navigate('/collections/all')}>CONTINUE SHOPPING</button></div>
-              : <div className="empty-cart"><ShoppingBag size={38} strokeWidth={1} /><h3>Your bag is empty</h3><p>Discover accessories designed for every journey.</p><button onClick={() => navigate('/collections/all')}>CONTINUE SHOPPING</button></div>}
+            <div className="drawer-header"><h2>{t('shoppingBag')} <span>({cart.reduce((sum, item) => sum + item.quantity, 0)})</span></h2><button aria-label="Close cart" onClick={() => setCartOpen(false)}><X size={22} /></button></div>
+            {cart.length ? <div className="drawer-cart-content">{cart.map((line, index) => { const product = storeProducts.find((item) => item.id === line.productId); return product ? <div className="drawer-cart-line" key={`${line.productId}-${index}`}><img src={product.images[0]} alt="" /><div><strong>{product.name}</strong><span>{line.color} · Qty {line.quantity}</span><span>{product.price === null ? t('pricePending') : formatMoney(product.price / 100)}</span></div><button aria-label={`Remove ${product.name}`} onClick={() => setCart(cart.filter((_, lineIndex) => lineIndex !== index))}><X size={16}/></button></div> : null })}<p className="drawer-note">{t('indicativePrices')}</p><button className="primary-button full-button" onClick={() => navigate('/cart')}>{t('viewBag')}</button><button className="continue-link" onClick={() => navigate('/collections/all')}>{t('continueShopping')}</button></div>
+              : <div className="empty-cart"><ShoppingBag size={38} strokeWidth={1} /><h3>{t('emptyBag')}</h3><p>Discover accessories designed for every journey.</p><button onClick={() => navigate('/collections/all')}>{t('continueShopping')}</button></div>}
           </aside>
         </>
       )}
@@ -564,19 +584,12 @@ function App() {
           <button className="drawer-backdrop" aria-label="Close menu" onClick={() => setMobileOpen(false)} />
           <aside className="mobile-drawer" role="dialog" aria-modal="true" aria-label="Mobile navigation">
             <div className="drawer-header"><a className="wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}><img className="brand-logo" src="/pelino-logo.png" alt="" /></a><button aria-label="Close menu" onClick={() => setMobileOpen(false)}><X size={22} /></button></div>
-            <button className="mobile-search" onClick={() => { setMobileOpen(false); setSearchOpen(true) }}><Search size={18} /> Search</button>
+            <button className="mobile-search" onClick={() => { setMobileOpen(false); setSearchOpen(true) }}><Search size={18} /> {t('shop')}</button>
             <nav className="mobile-nav">
-              {[
-                ['Shop', ['Women', 'Men', 'Accessories', 'Travel', 'Collections']],
-                ['Men', ['Wallets', 'Crossbody Bags', 'Laptop Bags', 'Backpacks', 'Belts']],
-                ['Women', ['Wallets', 'Handbags', 'Sling Bags', 'Shoulder Bags', 'Tote Bags']],
-                ['Accessories', ['Watch Cases', 'Key Cases', 'Laptop Covers', 'Gift Hampers']],
-                ['Travel', ['Duffel Bags', 'Toiletry Bags', 'Passport Wallets']],
-                ['Collections', ['Suede Stories', 'Darling', 'Botanica', 'Transit']],
-              ].map(([title, links]) => (
-                <div className="mobile-group" key={title as string}>
-                  <button onClick={() => setMobileGroup(mobileGroup === title ? null : title as string)}><span>{title as string}</span>{mobileGroup === title ? <Minus size={18}/> : <Plus size={18}/>}</button>
-                  {mobileGroup === title && <div className="mobile-links">{(links as string[]).map((link)=><a href={`/collections/${slugify(link)}`} key={link} onClick={(event)=>{event.preventDefault();navigate(`/collections/${slugify(link)}`)}}>{link}</a>)}</div>}
+              {[t('shop')].map((title) => (
+                <div className="mobile-group" key={title}>
+                  <button onClick={() => setMobileGroup(mobileGroup === title ? null : title)}><span>{title}</span>{mobileGroup === title ? <Minus size={18}/> : <Plus size={18}/>}</button>
+                  {mobileGroup === title && <div className="mobile-links">{[['backpacks', 'backpacks'], ['slingBags', 'sling-bags'], ['ladiesBags', 'ladies-bags']].map(([key, path])=><a href={`/collections/${path}`} key={path} onClick={(event)=>{event.preventDefault();navigate(`/collections/${path}`)}}>{t(key)}</a>)}</div>}
                 </div>
               ))}
               <button className="mobile-sale-link" onClick={() => navigate('/collections/sale')}>Sale</button>
@@ -595,4 +608,6 @@ function App() {
   )
 }
 
-export default App
+export default function App() {
+  return <LocalizationProvider><Storefront /></LocalizationProvider>
+}
