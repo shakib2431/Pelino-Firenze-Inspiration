@@ -5,22 +5,17 @@ import {
   Plus, Minus,
 } from 'lucide-react'
 import { translate as t } from './i18n'
-import { brand, campaignImageUrl, categories, heroSlides, imageUrl, resolveSwatchColor } from './data/site'
+import { imageUrl, resolveSwatchColor } from './data/site'
 import { catalog, productBySlug } from './data/catalog'
 import CommercePage, { type CartLine } from './components/CommercePage'
 import AdminPage from './components/AdminPage'
 import { loadCatalog } from './services/catalog'
 import { supabase } from './services/supabase'
+import { defaultSiteContent, loadSiteContent, normalizeSiteContent, type HomeSection } from './services/site-content'
 import { LocalizationProvider } from './LocalizationProvider'
 import { useLocalization } from './localization-context'
 import { countryFlag } from './services/localization'
 import './App.css'
-
-const announcements = [
-  'Premium Leather Craftsmanship.',
-  'Shipping charges are not configured.',
-  'Discover the PELEINO FIRENZE Collection.',
-]
 
 const slugify = (value: string) => value.toLowerCase().replace(/['’]/g, '').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
@@ -82,6 +77,8 @@ function Storefront() {
   } = useLocalization()
   const [currentPath, setCurrentPath] = useState(window.location.pathname)
   const [currentSearch, setCurrentSearch] = useState(window.location.search)
+  const [siteContent, setSiteContent] = useState(defaultSiteContent)
+  const [siteContentNotice, setSiteContentNotice] = useState('')
   const [storeProducts, setStoreProducts] = useState(catalog)
   const [catalogSource, setCatalogSource] = useState<'preview' | 'supabase'>('preview')
   const [catalogError, setCatalogError] = useState('')
@@ -104,6 +101,28 @@ function Storefront() {
   const [searchQuery, setSearchQuery] = useState('')
   const [subscribed, setSubscribed] = useState(false)
   const [newsletterMessage, setNewsletterMessage] = useState('')
+  const { brand, categories, heroSlides } = siteContent
+  const activeHeroIndex = Math.min(activeHeroSlide, Math.max(heroSlides.length - 1, 0))
+
+  useEffect(() => {
+    let active = true
+    loadSiteContent()
+      .then((content) => { if (active) setSiteContent(content) })
+      .catch((error: unknown) => {
+        console.error('Published website content could not be loaded.', error)
+        if (active) setSiteContentNotice('Some website content could not be loaded. The built-in storefront content is shown.')
+      })
+    const onSiteContentUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail
+      setSiteContent(normalizeSiteContent(detail))
+      setSiteContentNotice('')
+    }
+    window.addEventListener('site-content-updated', onSiteContentUpdated)
+    return () => {
+      active = false
+      window.removeEventListener('site-content-updated', onSiteContentUpdated)
+    }
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -160,7 +179,7 @@ function Storefront() {
     } else {
       canonical?.remove()
     }
-  }, [currentPath, currentSearch, storeProducts])
+  }, [currentPath, currentSearch, storeProducts, brand])
 
   const navigate = (path: string) => {
     const product = path.startsWith('/products/')
@@ -195,11 +214,12 @@ function Storefront() {
   useEffect(() => { try { localStorage.setItem('pelino-recent', JSON.stringify(recentlyViewed)) } catch (error) { console.warn('Recently viewed products could not be saved.', error) } }, [recentlyViewed])
 
   useEffect(() => {
+    if (!siteContent.announcements.length) return
     const timer = window.setInterval(() => {
-      setAnnouncement((value) => (value + 1) % announcements.length)
+      setAnnouncement((value) => (value + 1) % siteContent.announcements.length)
     }, 4000)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [siteContent.announcements.length])
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -215,7 +235,7 @@ function Storefront() {
       setActiveHeroSlide((slide) => (slide + 1) % heroSlides.length)
     }, 5500)
     return () => window.clearInterval(timer)
-  }, [currentPath, prefersReducedMotion])
+  }, [currentPath, prefersReducedMotion, heroSlides.length])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -250,6 +270,62 @@ function Storefront() {
     : !supabase
       ? 'Preview mode: Supabase is not configured, so checkout is disabled.'
       : ''
+  const renderHomeSection = (section: HomeSection) => {
+    const sectionImage = section.image
+    const sectionAction = section.action && section.href
+      ? <a className="text-link" href={section.href} onClick={(event) => {
+        if (section.href.startsWith('/')) {
+          event.preventDefault()
+          navigate(section.href)
+        }
+      }}>{section.action} <ArrowRight size={15} /></a>
+      : null
+    switch (section.kind) {
+      case 'categories':
+        return <section className="section category-section" id="shop" key={section.id}>
+          <div className="section-heading"><p>{section.eyebrow}</p><h2 className="sr-only">{section.title}</h2></div>
+          <nav className="category-grid" aria-label={section.title}>{categories.map((category, index) => <a className="category-card" href={`/collections/${slugify(category.name)}`} key={`${category.name}-${index}`} onClick={(event) => { event.preventDefault(); navigate(`/collections/${slugify(category.name)}`) }}><div className="category-image"><img src={category.image} alt="" loading="lazy" /></div><h3>{category.name}</h3></a>)}</nav>
+        </section>
+      case 'products':
+        return <section className="section loved-section" key={section.id}>
+          <div className="loved-heading"><p className="eyebrow">{section.eyebrow}</p><h2>{section.title}</h2></div>
+          <div className="loved-products"><div className="product-grid">
+            {storeProducts.filter((product) => ['men', 'women'].includes(product.category) || product.tags.some((tag) => ['backpacks', 'handbags', 'shoulder-bags', 'sling-bags', 'tote-bags'].includes(tag))).slice(0, 4).map((product) => (
+              <article className="product-card" key={product.name}>
+                <div className="product-image"><button className="product-image-link" onClick={() => navigate(`/products/${product.slug}`)} aria-label={`View ${product.name}`}><img src={product.images[0]} alt={product.name} loading="lazy" /></button><button className="wishlist" aria-label={`Add ${product.name} to wishlist`} onClick={(event) => { event.stopPropagation(); setWishlist(wishlist.includes(product.id) ? wishlist.filter((id) => id !== product.id) : [...wishlist, product.id]) }}><Heart size={18} fill={wishlist.includes(product.id) ? 'currentColor' : 'none'} /></button><button className="quick-view" onClick={(event) => { event.stopPropagation(); navigate(`/products/${product.slug}`) }}>VIEW DETAILS</button></div>
+                <h3>{product.name}</h3><p className="price">{product.price === null ? t('pricePending') : formatMoney(product.price / 100)}</p><div className="loved-swatches" role="group" aria-label={`Preview colours: ${product.colors.join(', ')}`}>{product.colors.map((color) => <span key={color} title={color} style={{ backgroundColor: resolveSwatchColor(color) }} />)}</div>
+              </article>
+            ))}
+          </div><a className="loved-view-all" href={section.href || '/collections/all'} onClick={(event) => {
+            if ((section.href || '/collections/all').startsWith('/')) {
+              event.preventDefault()
+              navigate(section.href || '/collections/all')
+            }
+          }}>{section.action || 'SHOP ALL BAGS'} <ArrowRight size={15} /></a></div>
+        </section>
+      case 'collections':
+        return <section className="section collections-section" id="collections" key={section.id}><div className="section-heading"><p>{section.eyebrow}</p><h2>{section.title}</h2></div><div className="collection-grid">{categories.map((category, index) => <a className="collection-card" href={`/collections/${slugify(category.name)}`} key={`${category.name}-${index}`} onClick={(event) => { event.preventDefault(); navigate(`/collections/${slugify(category.name)}`) }}><img src={category.image} alt={category.name} loading="lazy" /><div className="collection-overlay"><h3>{category.name}</h3></div></a>)}</div></section>
+      case 'editorial':
+        return <section className="gifting-section" key={section.id}><div className="gifting-copy"><p className="eyebrow">{section.eyebrow}</p><h2>{section.title}</h2><p className="gifting-intro">{section.copy}</p><div className="gifting-links">{section.items.map((item) => <a href={item.href} key={item.number + item.title} onClick={(event) => { if (item.href.startsWith('/')) { event.preventDefault(); navigate(item.href) } }}><span className="gift-number">{item.number}</span><span className="gift-link-copy"><strong>{item.title}</strong><small>{item.copy}</small></span><ChevronRight size={17} /></a>)}</div><a className="gifting-cta" href={section.href || '/collections/all'} onClick={(event) => { if ((section.href || '/collections/all').startsWith('/')) { event.preventDefault(); navigate(section.href || '/collections/all') } }}>{section.action} <ArrowRight size={15} /></a></div><div className="gifting-visual"><picture>{section.mobileImage && <source media="(max-width: 820px)" srcSet={section.mobileImage} />}<img src={sectionImage} alt={section.imageAlt} loading="lazy" /></picture><div className="gifting-image-caption"><span>{section.eyebrow}</span><strong>{section.title}</strong></div></div></section>
+      case 'features':
+        return <section className="section promise-section" key={section.id}><div className="section-heading"><p>{section.eyebrow}</p><h2>{section.title}</h2></div><div className="promise-grid">{section.items.map((item) => <article key={item.number + item.title}><span>{item.number}</span><h3>{item.title}</h3><p>{item.copy}</p></article>)}</div></section>
+      case 'store':
+        return <section className="store-section" key={section.id}><picture>{section.mobileImage && <source media="(max-width: 820px)" srcSet={section.mobileImage} />}<img src={sectionImage} alt={section.imageAlt} loading="lazy" /></picture><div className="store-card"><p className="eyebrow">{section.eyebrow}</p><h2>{section.title}</h2><p>{section.copy}</p>{sectionAction}</div></section>
+      case 'story':
+        return <section className="story-section" id="story" key={section.id}><div className="story-image"><img src={sectionImage} alt={section.imageAlt} loading="lazy" /></div><div className="story-copy"><p className="eyebrow">{section.eyebrow}</p><h2>{section.title}</h2><p>{section.copy}</p>{sectionAction}</div></section>
+      case 'benefits': {
+        const icons = { gem: Gem, ruler: Ruler, briefcase: BriefcaseBusiness, gift: Gift, heart: Heart }
+        return <section className="benefits-section" aria-label={section.eyebrow} key={section.id}>{section.items.map((item) => {
+          const Icon = icons[item.number as keyof typeof icons] ?? Gem
+          return <article key={item.number + item.title}><Icon size={25} strokeWidth={1.3} aria-hidden="true" /><h3>{item.title}</h3><p>{item.copy}</p></article>
+        })}</section>
+      }
+      case 'newsletter':
+        return <section className="newsletter-section" key={section.id}><p className="eyebrow">{section.eyebrow}</p><h2>{section.title}</h2>{subscribed ? <p className="success-message" role="status">{newsletterMessage}</p> : <form onSubmit={submitNewsletter} noValidate><label className="sr-only" htmlFor="newsletter-email">Email address</label><input id="newsletter-email" type="email" required placeholder="Email address" value={email} onChange={(event) => setEmail(event.target.value)} /><button type="submit">{section.action || 'SUBSCRIBE'} <ArrowRight size={15} /></button></form>}{!subscribed && newsletterMessage && <p className="success-message" role="status">{newsletterMessage}</p>}</section>
+      case 'custom':
+        return <section className="website-custom-section" key={section.id}>{sectionImage && <picture>{section.mobileImage && <source media="(max-width: 820px)" srcSet={section.mobileImage} />}<img src={sectionImage} alt={section.imageAlt} loading="lazy" /></picture>}<div><p className="eyebrow">{section.eyebrow}</p><h2>{section.title}</h2><p>{section.copy}</p>{sectionAction}</div></section>
+    }
+  }
 
   if (currentPath === '/admin' || currentPath.startsWith('/admin/')) {
     return <AdminPage />
@@ -258,7 +334,7 @@ function Storefront() {
   return (
     <>
       <div className="announcement" role="region" aria-label="Announcements">
-        <p key={announcement}>{announcement === 1 ? t('shippingNotice') : announcements[announcement]}</p>
+        <p key={announcement}>{siteContent.announcements[announcement % siteContent.announcements.length]}</p>
       </div>
       <div className="localization-strip">
         <p>{t('indicativePrices')} {rateStatus === 'loading' ? t('ratesLoading') : rateStatus === 'fallback' ? t('ratesFallback') : rateStatus === 'unavailable' ? t('ratesUnavailable') : ''}</p>
@@ -279,13 +355,14 @@ function Storefront() {
         </div>
       </div>
       {catalogNotice && <div className="storefront-status" role="status">{catalogNotice}</div>}
+      {siteContentNotice && <div className="storefront-status" role="status">{siteContentNotice}</div>}
 
       <header className="header">
         <button className="icon-button mobile-only" aria-label="Open menu" onClick={() => setMobileOpen(true)}>
           <Menu size={22} strokeWidth={1.5} />
         </button>
         <a className="wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}>
-          <img className="brand-logo" src="/pelino-logo.png" alt="" />
+          <img className="brand-logo" src={brand.logo} alt="" />
         </a>
         <nav className="desktop-nav" aria-label="Primary navigation">
           {[
@@ -341,12 +418,12 @@ function Storefront() {
         >
           {heroSlides.map((slide, index) => (
             <div
-              className={`hero-slide${index === activeHeroSlide ? ' is-active' : ''}`}
-              key={slide.eyebrow}
+              className={`hero-slide${index === activeHeroIndex ? ' is-active' : ''}`}
+              key={`${slide.eyebrow}-${index}`}
               role="group"
               aria-roledescription="slide"
               aria-label={`${index + 1} of ${heroSlides.length}: ${slide.eyebrow}`}
-              aria-hidden={index !== activeHeroSlide}
+              aria-hidden={index !== activeHeroIndex}
             >
               <picture>
                 <source media="(max-width: 820px)" srcSet={slide.mobileImage} />
@@ -369,7 +446,7 @@ function Storefront() {
                     className="button button-dark"
                     href={slide.href}
                     onClick={(event) => { event.preventDefault(); navigate(slide.href) }}
-                    tabIndex={index === activeHeroSlide ? 0 : -1}
+                    tabIndex={index === activeHeroIndex ? 0 : -1}
                   >
                     {slide.action} <ArrowRight size={15} />
                   </a>
@@ -379,159 +456,15 @@ function Storefront() {
           ))}
         </section>
 
-        <section className="section category-section" id="shop">
-          <div className="section-heading">
-            <p>SHOP BY CATEGORY</p>
-            <h2 className="sr-only">Shop by category</h2>
-          </div>
-          <nav className="category-grid" aria-label="Shop by category">
-            {categories.map((category) => (
-              <a className="category-card" href={`/collections/${slugify(category.name)}`} key={category.name} onClick={(event) => { event.preventDefault(); navigate(`/collections/${slugify(category.name)}`) }}>
-                <div className="category-image"><img src={category.image} alt="" loading="lazy" /></div>
-                <h3>{category.name}</h3>
-              </a>
-            ))}
-          </nav>
-        </section>
-
-        <section className="section loved-section">
-          <div className="loved-heading">
-            <p className="eyebrow">THE PELEINO SIGNATURE</p>
-            <h2>Thoughtful bags for everyday life</h2>
-          </div>
-          <div className="loved-products">
-            <div className="product-grid">
-              {storeProducts.filter((product) => (
-                ['men', 'women'].includes(product.category)
-                || product.tags.some((tag) => ['backpacks', 'handbags', 'shoulder-bags', 'sling-bags', 'tote-bags'].includes(tag))
-              )).slice(0, 4).map((product) => (
-                <article className="product-card" key={product.name}>
-                  <div className="product-image">
-                    <button className="product-image-link" onClick={() => navigate(`/products/${product.slug}`)} aria-label={`View ${product.name}`}><img src={product.images[0]} alt={product.name} loading="lazy" /></button>
-                    <button className="wishlist" aria-label={`Add ${product.name} to wishlist`} onClick={(event) => { event.stopPropagation(); setWishlist(wishlist.includes(product.id) ? wishlist.filter((id) => id !== product.id) : [...wishlist, product.id]) }}><Heart size={18} fill={wishlist.includes(product.id) ? 'currentColor' : 'none'} /></button>
-                    <button className="quick-view" onClick={(event) => { event.stopPropagation(); navigate(`/products/${product.slug}`) }}>VIEW DETAILS</button>
-                  </div>
-                  <h3>{product.name}</h3>
-                  <p className="price">{product.price === null ? t('pricePending') : formatMoney(product.price / 100)}</p>
-                  <div className="loved-swatches" role="group" aria-label={`Preview colours: ${product.colors.join(', ')}`}>
-                    {product.colors.map((color) => <span key={color} title={color} style={{ backgroundColor: resolveSwatchColor(color) }} />)}
-                  </div>
-                </article>
-              ))}
-            </div>
-            <button className="loved-view-all" onClick={() => navigate('/collections/all')}>SHOP ALL BAGS <ArrowRight size={15} /></button>
-          </div>
-        </section>
-
-        <section className="section collections-section" id="collections">
-          <div className="section-heading"><p>PELEINO FIRENZE</p><h2>Find the bag that feels like you.</h2></div>
-          <div className="collection-grid">
-            {categories.map((category) => (
-              <a className="collection-card" href={`/collections/${slugify(category.name)}`} key={category.name} onClick={(event) => { event.preventDefault(); navigate(`/collections/${slugify(category.name)}`) }}>
-                <img src={category.image} alt={category.name} loading="lazy" />
-                <div className="collection-overlay"><h3>{category.name}</h3></div>
-              </a>
-            ))}
-          </div>
-        </section>
-
-        <section className="gifting-section">
-          <div className="gifting-copy">
-            <p className="eyebrow">THE PELEINO FIRENZE STORY</p>
-            <h2>Your day. Your way.</h2>
-            <p className="gifting-intro">We design bags to bring thoughtful form and function to everyday life—pieces that feel considered, personal and ready to go wherever you do.</p>
-            <div className="gifting-links">
-              {[
-                ['01', 'Backpacks', 'Room for wherever the day takes you.', '/collections/backpacks'],
-                ['02', 'Sling Bags', 'Keep what matters close at hand.', '/collections/sling-bags'],
-                ['03', "Ladies' Bags", 'A considered shape for your everyday.', '/collections/ladies-bags'],
-              ].map(([number, gift, copy, path]) => (
-                <a href={path} key={gift} onClick={(event) => { event.preventDefault(); navigate(path) }}>
-                  <span className="gift-number">{number}</span>
-                  <span className="gift-link-copy"><strong>{gift}</strong><small>{copy}</small></span>
-                  <ChevronRight size={17} />
-                </a>
-              ))}
-            </div>
-            <button className="gifting-cta" onClick={() => navigate('/collections/all')}>DISCOVER THE COLLECTION <ArrowRight size={15} /></button>
-          </div>
-          <div className="gifting-visual">
-            <picture>
-              <source media="(max-width: 820px)" srcSet={campaignImageUrl('20380721', 900, 1100)} />
-              <img src={campaignImageUrl('20380721', 1400, 1200)} alt="A woman reaching into a cognac leather handbag" loading="lazy" />
-            </picture>
-            <div className="gifting-image-caption"><span>THE PELEINO SIGNATURE</span><strong>Made meaningful, one detail at a time.</strong></div>
-          </div>
-        </section>
-
-        <section className="section promise-section">
-          <div className="section-heading"><p>THE PELEINO FIRENZE PROMISE</p><h2>Made for a life well lived</h2></div>
-          <div className="promise-grid">
-            {[
-              ['01', 'PREMIUM MATERIALS', 'Thoughtfully selected materials and refined finishing.'],
-              ['02', 'CRAFTED WITH PRECISION', 'Attention to detail, functionality and timeless design.'],
-              ['03', 'DESIGNED FOR EVERYDAY', 'Functional essentials that complement modern lifestyles.'],
-            ].map(([number, title, copy]) => (
-              <article key={title}><span>{number}</span><h3>{title}</h3><p>{copy}</p></article>
-            ))}
-          </div>
-        </section>
-
-        <section className="store-section">
-          <picture>
-            <source media="(max-width: 820px)" srcSet={campaignImageUrl('35989689', 900, 1100)} />
-            <img src={campaignImageUrl('35989689', 1800, 1000)} alt="Leather bags and accessories displayed in a boutique" loading="lazy" />
-          </picture>
-          <div className="store-card">
-            <p className="eyebrow">THE LEATHER COLLECTION</p>
-            <h2>A piece for every journey.</h2>
-            <p>Discover leather bags and everyday essentials, made to move with you.</p>
-            <a className="text-link" href="/collections/all" onClick={(event) => { event.preventDefault(); navigate('/collections/all') }}>SHOP ALL BAGS <ArrowRight size={15} /></a>
-          </div>
-        </section>
-
-        <section className="story-section" id="story">
-          <div className="story-image"><img src={campaignImageUrl('4452603', 1200, 900)} alt="Leather wallet being stitched by hand on a craft table" loading="lazy" /></div>
-          <div className="story-copy">
-            <p className="eyebrow">OUR STORY</p>
-            <h2>Crafted to Become Timeless.</h2>
-            <p>PELEINO FIRENZE is guided by a simple idea: everyday bags should feel as considered as the moments they carry.</p>
-            <a className="text-link" href="#footer">DISCOVER OUR PHILOSOPHY <ArrowRight size={15} /></a>
-          </div>
-        </section>
-
-        <section className="benefits-section" aria-label="The PELEINO FIRENZE difference">
-          {[
-            [Gem, 'CONSIDERED MATERIALS', 'Refined textures and thoughtful finishes.'],
-            [Ruler, 'TIMELESS DESIGN', 'Clean silhouettes with lasting appeal.'],
-            [BriefcaseBusiness, 'EVERYDAY FUNCTION', 'Thoughtful details for modern routines.'],
-            [Gift, 'CARRY WHAT MATTERS', 'Room for the essentials you bring along.'],
-            [Heart, 'THE PELINO FEEL', 'Warm neutrals with a quietly distinctive finish.'],
-          ].map(([Icon, title, copy]) => (
-            <article key={title as string}><Icon size={25} strokeWidth={1.3} aria-hidden="true" /><h3>{title as string}</h3><p>{copy as string}</p></article>
-          ))}
-        </section>
-
-        <section className="newsletter-section">
-          <p className="eyebrow">THE PELEINO FIRENZE WORLD</p>
-          <h2>Find your everyday signature.</h2>
-          {subscribed ? (
-            <p className="success-message" role="status">{newsletterMessage}</p>
-          ) : (
-            <form onSubmit={submitNewsletter} noValidate>
-              <label className="sr-only" htmlFor="newsletter-email">Email address</label>
-              <input id="newsletter-email" type="email" required placeholder="Email address" value={email} onChange={(event) => setEmail(event.target.value)} />
-              <button type="submit">SUBSCRIBE <ArrowRight size={15} /></button>
-            </form>
-          )}
-          {!subscribed && newsletterMessage && <p className="success-message" role="status">{newsletterMessage}</p>}
-        </section>
-      </main> : <CommercePage path={currentPath} search={currentSearch} navigate={navigate} cart={cart} wishlist={wishlist} setCart={setCart} setWishlist={setWishlist} recentlyViewed={recentlyViewed} products={storeProducts} checkoutReady={checkoutReady} catalogNotice={catalogNotice} />}
+        <div className="homepage-sections">
+          {siteContent.homeSections.filter((section) => section.enabled).map(renderHomeSection)}
+        </div>
+      </main> : <CommercePage path={currentPath} search={currentSearch} navigate={navigate} cart={cart} wishlist={wishlist} setCart={setCart} setWishlist={setWishlist} recentlyViewed={recentlyViewed} products={storeProducts} checkoutReady={checkoutReady} catalogNotice={catalogNotice} siteContent={siteContent} />}
 
       <footer className="footer" id="footer">
         <div className="footer-main">
           <div className="footer-brand">
-            <a className="wordmark footer-wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}><img className="brand-logo" src="/pelino-logo.png" alt="" /></a>
+            <a className="wordmark footer-wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}><img className="brand-logo" src={brand.logo} alt="" /></a>
             <p>{brand.description}</p>
             <div className="socials">
               {[
@@ -545,17 +478,16 @@ function Storefront() {
               ))}
             </div>
           </div>
-          <div className="footer-links">
-            <h3>SHOP</h3>{categories.map(({ name })=><a href={`/collections/${slugify(name)}`} key={name} onClick={(event)=>{event.preventDefault();navigate(`/collections/${slugify(name)}`)}}>{name}</a>)}
-          </div>
-          <div className="footer-links">
-            <h3>CUSTOMER SUPPORT</h3>{[['About Us','/pages/about'],['Contact Us','/pages/contact'],['FAQs','/pages/faq'],['Track Order','/track-order'],['Corporate Gifting','/pages/gifting'],['My Account','/account'],['Order History','/account/orders']].map(([link,path])=><a href={path} key={link} onClick={(event)=>{event.preventDefault();navigate(path)}}>{link}</a>)}
-          </div>
-          <div className="footer-links">
-            <h3>POLICIES</h3>{[['Shipping Policy','/pages/shipping'],['Returns & Refunds','/pages/returns'],['Privacy Policy','/pages/privacy'],['Terms & Conditions','/pages/terms'],['Leather Care Guide','/pages/leather-care']].map(([link,path])=><a href={path} key={link} onClick={(event)=>{event.preventDefault();navigate(path)}}>{link}</a>)}
-          </div>
+          {siteContent.footer.columns.map((column) => <div className="footer-links" key={column.heading}>
+            <h3>{column.heading}</h3>{column.links.map(({ label, path }) => <a href={path} key={`${label}-${path}`} onClick={(event) => {
+              if (path.startsWith('/')) {
+                event.preventDefault()
+                navigate(path)
+              }
+            }}>{label}</a>)}
+          </div>)}
         </div>
-        <div className="footer-bottom"><p>© 2026 PELEINO FIRENZE. All rights reserved.</p><p>{brand.contactAddress} · {brand.contactPhone}</p></div>
+        <div className="footer-bottom"><p>{siteContent.footer.copyright}</p><p>{brand.contactAddress} · {brand.contactPhone}</p></div>
       </footer>
 
       {searchOpen && (
@@ -586,7 +518,7 @@ function Storefront() {
         <>
           <button className="drawer-backdrop" aria-label="Close menu" onClick={() => setMobileOpen(false)} />
           <aside className="mobile-drawer" role="dialog" aria-modal="true" aria-label="Mobile navigation">
-            <div className="drawer-header"><a className="wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}><img className="brand-logo" src="/pelino-logo.png" alt="" /></a><button aria-label="Close menu" onClick={() => setMobileOpen(false)}><X size={22} /></button></div>
+            <div className="drawer-header"><a className="wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}><img className="brand-logo" src={brand.logo} alt="" /></a><button aria-label="Close menu" onClick={() => setMobileOpen(false)}><X size={22} /></button></div>
             <button className="mobile-search" onClick={() => { setMobileOpen(false); setSearchOpen(true) }}><Search size={18} /> {t('shop')}</button>
             <nav className="mobile-nav">
               {[t('shop')].map((title) => (

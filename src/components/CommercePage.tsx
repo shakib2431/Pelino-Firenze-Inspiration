@@ -4,9 +4,10 @@ import {
   Search, ShoppingBag, X, ZoomIn,
 } from 'lucide-react'
 import { categoryLabels, type CatalogProduct } from '../data/catalog'
-import { brand, resolveSwatchColor } from '../data/site'
+import { resolveSwatchColor } from '../data/site'
 import { useLocalization } from '../localization-context'
 import { translate as t } from '../i18n'
+import type { SiteContent } from '../services/site-content'
 import {
   normalizePhoneNumber,
   requestMagicCode,
@@ -34,6 +35,7 @@ type Props = {
   products: CatalogProduct[]
   checkoutReady: boolean
   catalogNotice: string
+  siteContent: SiteContent
 }
 
 const productPath = (product: CatalogProduct) => `/products/${product.slug}`
@@ -528,19 +530,6 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
   </div>
 }
 
-const information: Record<string, { title: string; paragraphs: string[] }> = {
-  about: { title: 'About PELEINO FIRENZE', paragraphs: ['At PELEINO FIRENZE, we believe exceptional accessories are defined by thoughtful design, refined materials and attention to every detail.', 'We are building a considered collection of timeless essentials for modern living. Product and company details will be updated as the brand catalogue is finalised.'] },
-  contact: { title: 'Contact Us', paragraphs: ['Our address is listed below.', 'Email and telephone details will be added once confirmed.'] },
-  faq: { title: 'Frequently Asked Questions', paragraphs: ['When will orders open? We are preparing the catalogue and checkout experience.', 'How do I check delivery? PIN code estimates will be available after shipping services are configured.', 'Can I return an item? Return terms will be published before orders open.'] },
-  privacy: { title: 'Privacy Policy', paragraphs: ['Checkout stores the name, mobile number, email address, delivery address and order details needed to process an order. Magic Checkout uses mobile OTP verification through Supabase Auth; guest checkout does not require OTP or registration.', 'This notice is not a complete privacy policy. Before accepting public orders, publish verified business contact details, retention periods, data-subject rights and the applicable legal basis for processing.'] },
-  terms: { title: 'Terms & Conditions', paragraphs: ['Orders can be recorded only for products with verified prices and available inventory. No online payment, tax calculation or shipping service is currently connected.', 'Publish complete terms of sale, delivery charges, cancellation and return rules before accepting public orders.'] },
-  shipping: { title: 'Shipping Policy', paragraphs: ['Shipping partners, delivery estimates and rates are not yet configured.', 'Verified shipping information will be provided before orders can be placed.'] },
-  returns: { title: 'Returns & Refunds', paragraphs: ['Returns, exchanges and refunds are not yet available because order fulfilment has not been configured.', 'Full policy details will be published before commerce launches.'] },
-  'leather-care': { title: 'Leather Care Guide', paragraphs: ['Keep leather away from prolonged moisture and direct heat. Wipe gently with a soft, dry cloth.', 'Always follow the care instructions supplied with the finished product. Product-specific care guidance will be added when materials are verified.'] },
-  gifting: { title: 'Corporate Gifting', paragraphs: ['We are preparing corporate gifting options. Contact and order details will be configured before this service opens.', 'Please revisit this page for verified collection and enquiry information.'] },
-  sale: { title: 'Sale', paragraphs: ['No sale products or discount offers are configured. Pricing and promotions will be published only after they are verified.'] },
-}
-
 function AccountPage({ navigate }: { navigate: Props['navigate'] }) {
   return <div className="commerce-page account-page"><PageTitle eyebrow="YOUR ACCOUNT" title="Your account" copy="No password or registration is needed for checkout." />
     <div className="empty-state"><p>Returning customers can choose Magic Checkout and verify their mobile number to retrieve saved delivery details. Guest checkout remains available without OTP.</p><button className="primary-button" onClick={() => navigate('/checkout')}>CONTINUE TO CHECKOUT</button></div>
@@ -581,7 +570,9 @@ export default function CommercePage(props: Props) {
   }
   if (parts[0] === 'collections' || parts[0] === 'categories') {
     const slug = parts[1] || 'all'
-    if (slug === 'sale') return <InfoPage slug="sale" navigate={navigate} />
+    if (slug === 'sale') return props.siteContent.pages.some((page) => page.slug === slug)
+      ? <InfoPage slug={slug} navigate={navigate} siteContent={props.siteContent} />
+      : <NotFound navigate={navigate} />
     const products = slug === 'all' || slug === 'collections'
       ? props.products
       : props.products.filter((product) => matchesCollection(product, slug))
@@ -609,14 +600,15 @@ export default function CommercePage(props: Props) {
   const infoSlugRaw = parts[0] === 'pages' ? parts[1] : parts[0]
   const infoAliases: Record<string, string> = { faqs: 'faq', 'returns-refunds': 'returns', 'shipping-policy': 'shipping', 'privacy-policy': 'privacy', 'terms-conditions': 'terms', 'terms-and-conditions': 'terms', 'leather-care-guide': 'leather-care', 'corporate-gifting': 'gifting' }
   const infoSlug = infoAliases[infoSlugRaw] || infoSlugRaw
-  if (information[infoSlug]) return <InfoPage slug={infoSlug} navigate={navigate} />
+  if (props.siteContent.pages.some((page) => page.slug === infoSlug)) return <InfoPage slug={infoSlug} navigate={navigate} siteContent={props.siteContent} />
   return <NotFound navigate={navigate} />
 }
 
-function InfoPage({ slug, navigate }: { slug: string; navigate: Props['navigate'] }) {
-  const page = information[slug]
-  return <div className="commerce-page info-page"><nav className="breadcrumbs"><button onClick={()=>navigate('/')}>{t('home')}</button><ChevronRight size={14}/><span>{page.title}</span></nav><PageTitle eyebrow="PELEINO FIRENZE" title={page.title} />
-    <div className="info-copy">{page.paragraphs.map((paragraph)=><p key={paragraph}>{paragraph}</p>)}{slug === 'contact' && <p>{brand.contactAddress}</p>}<button className="text-link" onClick={()=>navigate('/collections/all')}>CONTINUE EXPLORING <ArrowRight size={15}/></button></div>
+function InfoPage({ slug, navigate, siteContent }: { slug: string; navigate: Props['navigate']; siteContent: SiteContent }) {
+  const page = siteContent.pages.find((entry) => entry.slug === slug)
+  if (!page) return <NotFound navigate={navigate} />
+  return <div className="commerce-page info-page"><nav className="breadcrumbs"><button onClick={()=>navigate('/')}>{t('home')}</button><ChevronRight size={14}/><span>{page.title}</span></nav><PageTitle eyebrow={page.eyebrow} title={page.title} />
+    <div className="info-copy">{page.paragraphs.map((paragraph)=><p key={paragraph}>{paragraph}</p>)}{slug === 'contact' && <p>{siteContent.brand.contactAddress}</p>}<button className="text-link" onClick={()=>navigate('/collections/all')}>CONTINUE EXPLORING <ArrowRight size={15}/></button></div>
   </div>
 }
 

@@ -5,11 +5,12 @@ import {
 } from 'lucide-react'
 import { getSwatchColor, resolveSwatchColor } from '../data/site'
 import { supabase } from '../services/supabase'
+import WebsiteContentEditor from './WebsiteContentEditor'
 
 const ADMIN_EMAIL = 'khanshakib0000@gmail.com'
-const ADMIN_RECOVERY_REDIRECT = 'https://pelino-firenze-inspiration.vercel.app/admin?recovery=1'
+const ADMIN_RECOVERY_REDIRECT = 'https://pelino-firenze-shop.vercel.app/admin?recovery=1'
 
-type AdminSection = 'overview' | 'products' | 'inventory' | 'collections' | 'categories' | 'orders'
+type AdminSection = 'overview' | 'products' | 'inventory' | 'collections' | 'categories' | 'orders' | 'website'
 type AccessState = 'checking' | 'login' | 'password-setup' | 'denied' | 'admin' | 'unavailable'
 
 type AdminCategory = {
@@ -811,6 +812,7 @@ export default function AdminPage() {
     collections: 'Collections',
     categories: 'Categories',
     orders: 'Orders & fulfilment',
+    website: 'Website content',
   }
   const nav: { id: AdminSection; label: string; icon: typeof Package }[] = [
     { id: 'overview', label: 'Overview', icon: Layers },
@@ -819,6 +821,7 @@ export default function AdminPage() {
     { id: 'collections', label: 'Collections', icon: Layers },
     { id: 'categories', label: 'Categories', icon: ChevronRight },
     { id: 'orders', label: 'Orders', icon: ClipboardList },
+    { id: 'website', label: 'Website', icon: ImagePlus },
   ]
 
   return <div className="admin-shell">
@@ -887,6 +890,7 @@ export default function AdminPage() {
           <footer><div><strong>{formatMoney(order.subtotal_paise)}</strong><small>Payment: {order.payment_status.replaceAll('_', ' ')}</small></div><label>Status<select value={order.status} disabled={busy} onChange={(event) => updateOrder(order.id, event.target.value as AdminOrder['status'])}><option value="placed">Placed</option><option value="fulfilled">Fulfilled</option><option value="cancelled">Cancelled</option></select></label></footer>
         </article>)}</div> : <p className="admin-empty">There are no orders to fulfil yet.</p>}
       </section>}
+      {section === 'website' && <WebsiteContentEditor notify={notify} />}
       <footer className="admin-footer"><span>Private admin workspace · Supabase RLS protected</span><span>© 2026 PELEINO FIRENZE</span></footer>
     </main>
   </div>

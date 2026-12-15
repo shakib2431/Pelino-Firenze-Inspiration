@@ -1,6 +1,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
 const allowedOrigins = new Set([
+  'https://pelino-firenze-shop.vercel.app',
   'https://pelino-firenze-inspiration.vercel.app',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
@@ -23,7 +24,7 @@ function responseHeaders(request: Request): HeadersInit {
   return {
     'Access-Control-Allow-Origin': origin && allowedOrigins.has(origin)
       ? origin
-      : 'https://pelino-firenze-inspiration.vercel.app',
+      : 'https://pelino-firenze-shop.vercel.app',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Max-Age': '86400',
