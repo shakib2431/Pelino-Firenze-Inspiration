@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   ArrowRight, ChevronDown, ChevronRight, Heart, Menu, Search, ShoppingBag,
-  UserRound, X, Gem, Ruler, BriefcaseBusiness, Gift, Globe2,
+  UserRound, X, Gem, Ruler, BriefcaseBusiness, Gift,
   Plus, Minus,
 } from 'lucide-react'
 import { translate as t } from './i18n'
@@ -13,6 +13,7 @@ import { loadCatalog } from './services/catalog'
 import { supabase } from './services/supabase'
 import { LocalizationProvider } from './LocalizationProvider'
 import { useLocalization } from './localization-context'
+import { countryFlag } from './services/localization'
 import './App.css'
 
 const announcements = [
@@ -262,9 +263,11 @@ function Storefront() {
       <div className="localization-strip">
         <p>{t('indicativePrices')} {rateStatus === 'loading' ? t('ratesLoading') : rateStatus === 'fallback' ? t('ratesFallback') : rateStatus === 'unavailable' ? t('ratesUnavailable') : ''}</p>
         <div className="locale-selectors">
-          <label><Globe2 size={14} aria-hidden="true" /><span className="sr-only">{t('country')}</span>
+          <label>
+            <span className="country-flag" aria-hidden="true">{countryFlag(countryCode)}</span>
+            <span className="sr-only">{t('country')}</span>
             <select aria-label={t('country')} value={countryCode} onChange={(event) => setCountryCode(event.target.value as typeof countryCode)}>
-              {countries.map((country) => <option value={country.code} key={country.code}>{country.name} · {country.currency}</option>)}
+              {countries.map((country) => <option value={country.code} key={country.code}>{countryFlag(country.code)} {country.name} · {country.currency}</option>)}
             </select>
           </label>
           <label><span className="sr-only">{t('language')}</span>

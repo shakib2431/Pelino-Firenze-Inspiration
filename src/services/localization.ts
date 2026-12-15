@@ -50,23 +50,38 @@ export function getCountry(code: string): SupportedCountry | undefined {
   return supportedCountries.find((country) => country.code === code)
 }
 
+function browserDefaultPreferences(): LocalizationPreferences {
+  const preference = browserLocalePreference()
+  const country = preference.countryCode ? getCountry(preference.countryCode) : undefined
+  return {
+    ...defaultPreferences,
+    countryCode: country?.code || defaultPreferences.countryCode,
+    language: preference.language || country?.defaultLanguage || defaultPreferences.language,
+  }
+}
+
+export function countryFlag(code: CountryCode): string {
+  return String.fromCodePoint(...[...code].map((letter) => 127397 + letter.charCodeAt(0)))
+}
+
 export function readPreferences(): LocalizationPreferences {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(preferenceKey) || 'null')
-    if (!stored || typeof stored !== 'object') return defaultPreferences
+    const fallback = browserDefaultPreferences()
+    if (!stored || typeof stored !== 'object') return fallback
     const value = stored as Partial<LocalizationPreferences>
     return {
-      countryCode: getCountry(value.countryCode || '')?.code || defaultPreferences.countryCode,
+      countryCode: getCountry(value.countryCode || '')?.code || fallback.countryCode,
       language: supportedLanguages.some(({ code }) => code === value.language)
         ? value.language as SupportedLanguage
-        : defaultPreferences.language,
+        : fallback.language,
       manualCountry: value.manualCountry === true,
       manualLanguage: value.manualLanguage === true,
       detectedAt: typeof value.detectedAt === 'number' && Number.isFinite(value.detectedAt) ? value.detectedAt : 0,
     }
   } catch (error) {
     console.warn('Saved localization preferences could not be read.', error)
-    return defaultPreferences
+    return browserDefaultPreferences()
   }
 }
 
@@ -131,14 +146,16 @@ export function isRateCacheFresh(rates: ExchangeRates): boolean {
 }
 
 export function browserLocalePreference(): { countryCode?: CountryCode; language?: SupportedLanguage } {
-  const locales = navigator.languages.length ? navigator.languages : [navigator.language]
+  const locales = navigator.languages?.length ? navigator.languages : [navigator.language]
+  let languagePreference: SupportedLanguage | undefined
   for (const locale of locales) {
     const [languagePart, regionPart] = locale.replace('_', '-').split('-')
     const language = supportedLanguages.find(({ code }) => code === languagePart.toLowerCase())?.code
     const countryCode = getCountry((regionPart || '').toUpperCase())?.code
-    if (countryCode || language) return { countryCode, language }
+    if (countryCode) return { countryCode, language }
+    languagePreference ||= language
   }
-  return {}
+  return languagePreference ? { language: languagePreference } : {}
 }
 
 export async function detectCountryCode(): Promise<CountryCode | undefined> {
