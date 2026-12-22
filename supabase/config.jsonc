@@ -474,6 +474,27 @@
     },
     "create-order": {
       "verify_jwt": false
+    },
+    "shipping-rates": {
+      "verify_jwt": false
+    },
+    "verify-payment": {
+      "verify_jwt": false
+    },
+    "razorpay-webhook": {
+      "verify_jwt": false
+    },
+    "refund-payment": {
+      "verify_jwt": false
+    },
+    "process-notifications": {
+      "verify_jwt": false
+    },
+    "shipping-operation": {
+      "verify_jwt": false
+    },
+    "admin-health": {
+      "verify_jwt": false
     }
   },
 

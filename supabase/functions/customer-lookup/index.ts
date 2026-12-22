@@ -80,7 +80,7 @@ Deno.serve(async (request) => {
 
     const { data: addresses, error: addressError } = await serviceClient
       .from('addresses')
-      .select('id, recipient_name, line1, line2, city, state, postal_code, is_default')
+      .select('id, recipient_name, line1, line2, city, state, postal_code, country_code, is_default')
       .eq('customer_id', customer.id)
       .order('is_default', { ascending: false })
       .order('created_at', { ascending: false })
@@ -104,6 +104,7 @@ Deno.serve(async (request) => {
         city: address.city,
         state: address.state,
         postalCode: address.postal_code,
+        countryCode: address.country_code,
         isDefault: address.is_default,
       })),
     })

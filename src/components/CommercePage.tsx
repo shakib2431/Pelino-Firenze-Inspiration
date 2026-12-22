@@ -10,13 +10,17 @@ import { translate as t } from '../i18n'
 import type { SiteContent } from '../services/site-content'
 import {
   normalizePhoneNumber,
+  collectRazorpayPayment,
+  requestShippingQuote,
   requestMagicCode,
   startCheckoutSession,
   submitOrder,
+  verifyRazorpayPayment,
   verifyMagicCode,
   type CheckoutMode,
   type CheckoutSession,
   type OrderSubmission,
+  type PaymentMethod,
   type SavedAddress,
 } from '../services/commerce'
 
@@ -331,6 +335,8 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
   const { countryCode, country, countries, setCountryCode, formatMoney } = useLocalization()
   const [form, setForm] = useState<CheckoutForm>({ email: '', phone: '', fullName: '', address: '', addressLine2: '', city: '', state: '', pinCode: '' })
   const [mode, setMode] = useState<CheckoutMode>('guest')
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('razorpay')
+  const [whatsappOptIn, setWhatsappOptIn] = useState(false)
   const [checkoutSession, setCheckoutSession] = useState<CheckoutSession | null>(null)
   const [otpCode, setOtpCode] = useState('')
   const [otpSent, setOtpSent] = useState(false)
@@ -397,7 +403,7 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
           address: defaultAddress.line1,
           addressLine2: defaultAddress.line2 || '',
           city: defaultAddress.city,
-          state: defaultAddress.state,
+          state: defaultAddress.state || '',
           pinCode: defaultAddress.postalCode,
         }))
       }
@@ -416,13 +422,19 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
     setSavedAddressId(addressId)
     const address = addresses.find((item) => item.id === addressId)
     if (!address) return
+    const savedCountry = countries.find((item) => item.code === address.countryCode)
+    if (savedCountry && savedCountry.code !== countryCode) {
+      setCountryCode(savedCountry.code)
+      setCheckoutSession(null)
+      if (savedCountry.code !== 'IN') setMode('guest')
+    }
     setForm((current) => ({
       ...current,
       fullName: address.recipientName || current.fullName,
       address: address.line1,
       addressLine2: address.line2 || '',
       city: address.city,
-      state: address.state,
+      state: address.state || '',
       pinCode: address.postalCode,
     }))
   }
@@ -442,26 +454,75 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
       setMessage(t('verifyMobileBefore'))
       return
     }
-    if (countryCode !== 'IN') {
-      setMessage(t('internationalPreview'))
-      return
-    }
-
     setBusy(true)
     try {
       const session = checkoutSession ?? await startCheckoutSession(mode)
       setCheckoutSession(session)
-      const result = await submitOrder({
-        ...form,
-        flow: mode,
+      const phone = normalizePhoneNumber(form.phone, country.callingCode)
+      const quote = await requestShippingQuote({
         sessionId: session.sessionId,
         sessionToken: session.token,
-        phone: normalizePhoneNumber(form.phone, country.callingCode),
+        countryCode,
+        currency: country.currency,
+        address: {
+          line1: form.address,
+          line2: form.addressLine2,
+          city: form.city,
+          state: form.state,
+          postalCode: form.pinCode,
+        },
         savedAddressId: savedAddressId || null,
         items: cart,
       })
-      setCart([])
-      navigate(`/order-confirmation?number=${encodeURIComponent(result.orderNumber)}`)
+      const result = await submitOrder({
+        ...form,
+        flow: mode,
+        paymentMethod,
+        whatsappOptIn,
+        sessionId: session.sessionId,
+        sessionToken: session.token,
+        phone,
+        countryCode,
+        currency: country.currency,
+        shippingQuoteId: quote.id,
+        savedAddressId: savedAddressId || null,
+        items: cart,
+      })
+      if (result.paymentMethod === 'cod') {
+        setCart([])
+        navigate(`/order-confirmation?number=${encodeURIComponent(result.orderNumber)}&payment=cod`)
+        return
+      }
+      if (result.paymentStatus === 'paid') {
+        setCart([])
+        navigate(`/order-confirmation?number=${encodeURIComponent(result.orderNumber)}&payment=paid`)
+        return
+      }
+
+      const checkout = await collectRazorpayPayment(result.razorpay!, form)
+      if (checkout.type === 'dismissed') {
+        setMessage('Payment was not completed. You can retry without creating another order.')
+        return
+      }
+      if (checkout.type === 'failed') {
+        setMessage(checkout.message)
+        return
+      }
+
+      const paymentStatus = await verifyRazorpayPayment({
+        orderNumber: result.orderNumber,
+        sessionId: session.sessionId,
+        sessionToken: session.token,
+        response: checkout.response,
+      })
+      if (paymentStatus === 'paid') {
+        setCart([])
+        navigate(`/order-confirmation?number=${encodeURIComponent(result.orderNumber)}&payment=paid`)
+      } else if (paymentStatus === 'failed') {
+        setMessage('The payment was declined. You can retry this order.')
+      } else {
+        setMessage('Payment is being confirmed. Do not retry if your bank shows a successful charge.')
+      }
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Order placement could not be completed.'
       if (errorMessage.includes('session expired') || errorMessage.includes('session is invalid')) {
@@ -514,17 +575,36 @@ function CheckoutPage({ cart, setCart, navigate, products, checkoutReady, catalo
         <h2>{t('contactDelivery')}</h2>
         {mode === 'magic' && phoneVerified && addresses.length > 0 && <label className="saved-address-select">Saved delivery address<select value={savedAddressId} onChange={(event) => selectAddress(event.target.value)}><option value="">Enter a new address</option>{addresses.map((address) => <option value={address.id} key={address.id}>{address.recipientName} · {address.line1}, {address.city}{address.isDefault ? ' · Default' : ''}</option>)}</select></label>}
         <div className="checkout-fields">
-          <label className="field-wide">{t('country')}<select value={countryCode} onChange={(event) => setCountryCode(event.target.value as typeof countryCode)}>{countries.map((option) => <option value={option.code} key={option.code}>{option.name}</option>)}</select></label>
-          {fields.map(({ key, label, type, wide, autoComplete }) => <label key={key} className={wide ? 'field-wide' : ''}>{label}<input required={key !== 'addressLine2'} type={type} value={form[key]} onChange={(event) => update(key, event.target.value)} autoComplete={autoComplete} readOnly={key === 'phone' && mode === 'magic' && phoneVerified} /></label>)}
+          <label className="field-wide">{t('country')}<select value={countryCode} onChange={(event) => {
+            const selectedCountry = countries.find((option) => option.code === event.target.value)
+            if (!selectedCountry) return
+            setCountryCode(selectedCountry.code)
+            setCheckoutSession(null)
+            setSavedAddressId('')
+            setMessage('')
+            if (selectedCountry.code !== 'IN') {
+              setMode('guest')
+              setPhoneVerified(false)
+              setOtpSent(false)
+            }
+          }}>{countries.map((option) => <option value={option.code} key={option.code}>{option.name}</option>)}</select></label>
+          {fields.map(({ key, label, type, wide, autoComplete }) => <label key={key} className={wide ? 'field-wide' : ''}>{label}<input required={key !== 'addressLine2' && !(key === 'state' && countryCode === 'AE') && !(key === 'pinCode' && countryCode === 'AE')} type={type} value={form[key]} onChange={(event) => update(key, event.target.value)} autoComplete={autoComplete} readOnly={key === 'phone' && mode === 'magic' && phoneVerified} /></label>)}
         </div>
         {countryCode !== 'IN' && <p className="notice-banner" role="status">{t('internationalPreview')}</p>}
-        <h2>{t('orderPlacement')}</h2><div className="payment-pending"><p>{t('noPaymentCollected')}</p><span>{t('shippingZero')}. {t('taxesNotConfigured')}.</span></div>
+        <h2>{t('orderPlacement')}</h2>
+        <fieldset className="payment-options">
+          <legend>Payment method</legend>
+          <label><input type="radio" name="paymentMethod" value="razorpay" checked={paymentMethod === 'razorpay'} onChange={() => setPaymentMethod('razorpay')} /> Pay securely with Razorpay</label>
+          <label><input type="radio" name="paymentMethod" value="cod" checked={paymentMethod === 'cod'} onChange={() => setPaymentMethod('cod')} /> Cash on delivery</label>
+        </fieldset>
+        <label className="whatsapp-opt-in"><input type="checkbox" checked={whatsappOptIn} onChange={(event) => setWhatsappOptIn(event.target.checked)} /> Send order and delivery updates to my WhatsApp number.</label>
+        <div className="payment-pending"><p>A current shipping quote is required before an order can be placed.</p><span>Shipping services are unavailable until carrier access is configured. No payment or order will be created without a verified quote.</span></div>
         {cart.length > 0 && subtotal === null && <p className="form-message" role="status">{t('priceStockMissing')}</p>}
         {message && <p className="form-message" role="alert">{message}</p>}
-        <button className="primary-button checkout-submit" type="submit" disabled={!checkoutReady || busy || cart.length === 0 || subtotal === null || countryCode !== 'IN' || (mode === 'magic' && !phoneVerified)}>{busy ? t('waiting') : t('placeOrder')} <ArrowRight size={16} /></button>
+        <button className="primary-button checkout-submit" type="submit" disabled={!checkoutReady || busy || cart.length === 0 || subtotal === null || (mode === 'magic' && (countryCode !== 'IN' || !phoneVerified))}>{busy ? t('waiting') : t('placeOrder')} <ArrowRight size={16} /></button>
       </section>
       <aside className="order-summary"><h2>{t('orderSummary')}</h2>{productLines.map(({ line, product }) => <div className="summary-product" key={`${line.productId}-${line.color}-${line.size}`}><img src={product.images[0]} alt="" /><div><p>{product.name}</p><span>{line.color} · Qty {line.quantity}</span></div><span>{product.price === null ? t('pricePending') : formatMoney(product.price / 100)}</span></div>)}
-        <div className="summary-row"><span>{t('subtotal')}</span><span>{subtotal === null ? t('pricePending') : formatMoney(subtotal / 100)}</span></div><div className="summary-row"><span>{t('shipping')}</span><span>{t('shippingZero')}</span></div><div className="summary-row"><span>{t('taxesNotConfigured')}</span><span>—</span></div><p className="summary-note">{t('indicativePrices')} {t('noPaymentCollected')}</p>
+        <div className="summary-row"><span>{t('subtotal')}</span><span>{subtotal === null ? t('pricePending') : formatMoney(subtotal / 100)}</span></div><div className="summary-row"><span>{t('shipping')}</span><span>Quoted before payment</span></div><div className="summary-row"><span>{t('taxesNotConfigured')}</span><span>Calculated before payment</span></div><p className="summary-note">{t('indicativePrices')}</p>
       </aside>
     </form>
   </div>
@@ -561,7 +641,6 @@ function TrackOrderPage({ navigate }: { navigate: Props['navigate'] }) {
 export default function CommercePage(props: Props) {
   const { path, search, navigate, cart, setCart, wishlist, setWishlist } = props
   const { products } = props
-  const { countryCode } = useLocalization()
   const parts = path.split('/').filter(Boolean)
 
   if (parts[0] === 'products' && parts[1]) {
@@ -588,10 +667,18 @@ export default function CommercePage(props: Props) {
     </div>
   }
   if (path === '/cart') return <CartPage cart={cart} setCart={setCart} navigate={navigate} products={products} />
-  if (path === '/checkout') return <CheckoutPage key={countryCode} cart={cart} setCart={setCart} navigate={navigate} products={products} checkoutReady={props.checkoutReady} catalogNotice={props.catalogNotice} />
+  if (path === '/checkout') return <CheckoutPage cart={cart} setCart={setCart} navigate={navigate} products={products} checkoutReady={props.checkoutReady} catalogNotice={props.catalogNotice} />
   if (path === '/order-confirmation') {
     const orderNumber = new URLSearchParams(search).get('number')
-    return <div className="commerce-page"><PageTitle eyebrow="ORDER STATUS" title={orderNumber ? t('orderPlaced') : t('noOrder')} copy={orderNumber ? `${t('orderReference')} ${orderNumber}. ${t('noPaymentCollected')}` : t('noOrderConfirmation')} /><div className="empty-state"><p>{t('noPaymentCollected')} {t('taxesNotConfigured')}.</p><button className="primary-button" onClick={() => navigate('/collections/all')}>{t('continueShopping')}</button></div></div>
+    const paymentStatus = new URLSearchParams(search).get('payment')
+    const paymentCopy = paymentStatus === 'paid'
+      ? 'Payment confirmed.'
+      : paymentStatus === 'cod'
+        ? 'Cash on delivery selected.'
+        : paymentStatus === 'pending'
+          ? 'Payment confirmation is pending.'
+          : ''
+    return <div className="commerce-page"><PageTitle eyebrow="ORDER STATUS" title={orderNumber ? t('orderPlaced') : t('noOrder')} copy={orderNumber ? `${t('orderReference')} ${orderNumber}. ${paymentCopy}` : t('noOrderConfirmation')} /><div className="empty-state"><p>{paymentCopy || 'Your order status will be updated here.'}</p><button className="primary-button" onClick={() => navigate('/collections/all')}>{t('continueShopping')}</button></div></div>
   }
   if (path === '/wishlist') return <WishlistPage wishlist={wishlist} setWishlist={setWishlist} navigate={navigate} products={products} />
   if (path === '/account' || path.startsWith('/account/login') || path.startsWith('/account/register')) return <AccountPage navigate={navigate} />

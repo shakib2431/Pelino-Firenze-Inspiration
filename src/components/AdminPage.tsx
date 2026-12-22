@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft, Boxes, ChevronRight, ClipboardList, ImagePlus, Layers,
-  LogOut, MessageSquare, Package, Plus, ShieldCheck, X,
+  LogOut, MessageSquare, Package, Plus, ShieldCheck, X, CreditCard,
+  Bell, Users, KeyRound, PackageCheck,
 } from 'lucide-react'
 import { getSwatchColor, resolveSwatchColor } from '../data/site'
 import { supabase } from '../services/supabase'
 import { supportWhatsAppUrl, type CustomerQuery, type CustomerQueryStatus } from '../services/customer-queries'
 import WebsiteContentEditor from './WebsiteContentEditor'
+import AdminOperations from './AdminOperations'
 
 const ADMIN_EMAIL = 'khanshakib0000@gmail.com'
 const ADMIN_RECOVERY_REDIRECT = 'https://pelino-firenze-shop.vercel.app/admin?recovery=1'
 
 type AdminSection = 'overview' | 'products' | 'inventory' | 'collections' | 'categories' | 'orders' | 'queries' | 'website'
+  | 'payments' | 'shipping' | 'notifications' | 'integrations' | 'customers' | 'permissions' | 'audit'
 type AccessState = 'checking' | 'login' | 'password-setup' | 'denied' | 'admin' | 'unavailable'
 
 type AdminCategory = {
@@ -839,6 +842,13 @@ export default function AdminPage() {
     orders: 'Orders & fulfilment',
     queries: 'Customer queries',
     website: 'Website content',
+    payments: 'Payments & refunds',
+    shipping: 'Shipment operations',
+    notifications: 'Notification queue',
+    integrations: 'Integration health',
+    customers: 'Customer directory',
+    permissions: 'Administrator roles',
+    audit: 'Audit log',
   }
   const nav: { id: AdminSection; label: string; icon: typeof Package }[] = [
     { id: 'overview', label: 'Overview', icon: Layers },
@@ -847,8 +857,15 @@ export default function AdminPage() {
     { id: 'collections', label: 'Collections', icon: Layers },
     { id: 'categories', label: 'Categories', icon: ChevronRight },
     { id: 'orders', label: 'Orders', icon: ClipboardList },
+    { id: 'payments', label: 'Payments', icon: CreditCard },
+    { id: 'shipping', label: 'Shipping', icon: PackageCheck },
+    { id: 'notifications', label: 'Notifications', icon: Bell },
+    { id: 'customers', label: 'Customers', icon: Users },
     { id: 'queries', label: 'Customer queries', icon: MessageSquare },
     { id: 'website', label: 'Website', icon: ImagePlus },
+    { id: 'integrations', label: 'Integrations', icon: KeyRound },
+    { id: 'permissions', label: 'Access control', icon: ShieldCheck },
+    { id: 'audit', label: 'Audit log', icon: ClipboardList },
   ]
 
   return <div className="admin-shell">
@@ -940,6 +957,11 @@ export default function AdminPage() {
           </article>
         ))}</div> : <p className="admin-empty">Customer questions from the storefront assistant will appear here.</p>}
       </section>}
+      {(['payments', 'shipping', 'notifications', 'integrations', 'customers', 'permissions', 'audit'] as const).includes(section as 'payments' | 'shipping' | 'notifications' | 'integrations' | 'customers' | 'permissions' | 'audit') &&
+        <AdminOperations
+          section={section as 'payments' | 'shipping' | 'notifications' | 'integrations' | 'customers' | 'permissions' | 'audit'}
+          notify={notify}
+        />}
       {section === 'website' && <WebsiteContentEditor notify={notify} />}
       <footer className="admin-footer"><span>Private admin workspace · Supabase RLS protected</span><span>© 2026 PELEINO FIRENZE</span></footer>
     </main>
