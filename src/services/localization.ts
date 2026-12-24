@@ -5,6 +5,7 @@ export const supportedLanguages = [
   { code: 'de', name: 'Deutsch' },
   { code: 'es', name: 'Español' },
   { code: 'ar', name: 'العربية' },
+  { code: 'it', name: 'Italiano' },
 ] as const
 
 export type SupportedLanguage = typeof supportedLanguages[number]['code']
@@ -17,7 +18,7 @@ export const supportedCountries = [
   { code: 'FR', name: 'France', currency: 'EUR', defaultLanguage: 'fr', callingCode: '33' },
   { code: 'DE', name: 'Germany', currency: 'EUR', defaultLanguage: 'de', callingCode: '49' },
   { code: 'ES', name: 'Spain', currency: 'EUR', defaultLanguage: 'es', callingCode: '34' },
-  { code: 'IT', name: 'Italy', currency: 'EUR', defaultLanguage: 'en', callingCode: '39' },
+  { code: 'IT', name: 'Italy', currency: 'EUR', defaultLanguage: 'it', callingCode: '39' },
   { code: 'CA', name: 'Canada', currency: 'CAD', defaultLanguage: 'en', callingCode: '1' },
   { code: 'AU', name: 'Australia', currency: 'AUD', defaultLanguage: 'en', callingCode: '61' },
   { code: 'SG', name: 'Singapore', currency: 'SGD', defaultLanguage: 'en', callingCode: '65' },

@@ -4,7 +4,7 @@ import {
   UserRound, X, Gem, Ruler, BriefcaseBusiness, Gift,
   Plus, Minus,
 } from 'lucide-react'
-import { translate as t } from './i18n'
+import { translate as t, localizeSiteText as localize } from './i18n'
 import { imageUrl, resolveSwatchColor } from './data/site'
 import { catalog, productBySlug } from './data/catalog'
 import CommercePage, { type CartLine } from './components/CommercePage'
@@ -291,24 +291,27 @@ function Storefront() {
       ? 'Preview mode: Supabase is not configured, so checkout is disabled.'
       : ''
   const renderHomeSection = (section: HomeSection) => {
-    const sectionImage = section.image
+    const sectionEyebrow = localize(section.eyebrow, language)
+    const sectionTitle = localize(section.title, language)
+    const sectionCopy = localize(section.copy, language)
     const sectionAction = section.action && section.href
       ? <a className="text-link" href={section.href} onClick={(event) => {
         if (section.href.startsWith('/')) {
           event.preventDefault()
           navigate(section.href)
         }
-      }}>{section.action} <ArrowRight size={15} /></a>
+      }}>{localize(section.action, language)} <ArrowRight size={15} /></a>
       : null
+    const sectionImage = section.image
     switch (section.kind) {
       case 'categories':
         return <section className="section category-section" id="shop" key={section.id}>
-          <div className="section-heading"><p>{section.eyebrow}</p><h2 className="sr-only">{section.title}</h2></div>
-          <nav className="category-grid" aria-label={section.title}>{categories.map((category, index) => <a className="category-card" href={`/collections/${slugify(category.name)}`} key={`${category.name}-${index}`} onClick={(event) => { event.preventDefault(); navigate(`/collections/${slugify(category.name)}`) }}><div className="category-image"><img src={category.image} alt="" loading="lazy" /></div><h3>{category.name}</h3></a>)}</nav>
+          <div className="section-heading"><p>{sectionEyebrow}</p><h2 className="sr-only">{sectionTitle}</h2></div>
+          <nav className="category-grid" aria-label={sectionTitle}>{categories.map((category, index) => <a className="category-card" href={`/collections/${slugify(category.name)}`} key={`${category.name}-${index}`} onClick={(event) => { event.preventDefault(); navigate(`/collections/${slugify(category.name)}`) }}><div className="category-image"><img src={category.image} alt="" loading="lazy" /></div><h3>{localize(category.name, language)}</h3></a>)}</nav>
         </section>
       case 'products':
         return <section className="section loved-section" key={section.id}>
-          <div className="loved-heading"><p className="eyebrow">{section.eyebrow}</p><h2>{section.title}</h2></div>
+          <div className="loved-heading"><p className="eyebrow">{sectionEyebrow}</p><h2>{sectionTitle}</h2></div>
           <div className="loved-products"><div className="product-grid">
             {storeProducts.filter((product) => ['men', 'women'].includes(product.category) || product.tags.some((tag) => ['backpacks', 'handbags', 'shoulder-bags', 'sling-bags', 'tote-bags'].includes(tag))).slice(0, 4).map((product) => (
               <article className="product-card" key={product.name}>
@@ -321,29 +324,29 @@ function Storefront() {
               event.preventDefault()
               navigate(section.href || '/collections/all')
             }
-          }}>{section.action || 'SHOP ALL BAGS'} <ArrowRight size={15} /></a></div>
+          }}>{localize(section.action || 'SHOP ALL BAGS', language)} <ArrowRight size={15} /></a></div>
         </section>
       case 'collections':
-        return <section className="section collections-section" id="collections" key={section.id}><div className="section-heading"><p>{section.eyebrow}</p><h2>{section.title}</h2></div><div className="collection-grid">{categories.map((category, index) => <a className="collection-card" href={`/collections/${slugify(category.name)}`} key={`${category.name}-${index}`} onClick={(event) => { event.preventDefault(); navigate(`/collections/${slugify(category.name)}`) }}><img src={category.image} alt={category.name} loading="lazy" /><div className="collection-overlay"><h3>{category.name}</h3></div></a>)}</div></section>
+        return <section className="section collections-section" id="collections" key={section.id}><div className="section-heading"><p>{sectionEyebrow}</p><h2>{sectionTitle}</h2></div><div className="collection-grid">{categories.map((category, index) => <a className="collection-card" href={`/collections/${slugify(category.name)}`} key={`${category.name}-${index}`} onClick={(event) => { event.preventDefault(); navigate(`/collections/${slugify(category.name)}`) }}><img src={category.image} alt={localize(category.name, language)} loading="lazy" /><div className="collection-overlay"><h3>{localize(category.name, language)}</h3></div></a>)}</div></section>
       case 'editorial':
-        return <section className="gifting-section" key={section.id}><div className="gifting-copy"><p className="eyebrow">{section.eyebrow}</p><h2>{section.title}</h2><p className="gifting-intro">{section.copy}</p><div className="gifting-links">{section.items.map((item) => <a href={item.href} key={item.number + item.title} onClick={(event) => { if (item.href.startsWith('/')) { event.preventDefault(); navigate(item.href) } }}><span className="gift-number">{item.number}</span><span className="gift-link-copy"><strong>{item.title}</strong><small>{item.copy}</small></span><ChevronRight size={17} /></a>)}</div><a className="gifting-cta" href={section.href || '/collections/all'} onClick={(event) => { if ((section.href || '/collections/all').startsWith('/')) { event.preventDefault(); navigate(section.href || '/collections/all') } }}>{section.action} <ArrowRight size={15} /></a></div><div className="gifting-visual"><picture>{section.mobileImage && <source media="(max-width: 820px)" srcSet={section.mobileImage} />}<img src={sectionImage} alt={section.imageAlt} loading="lazy" /></picture><div className="gifting-image-caption"><span>{section.eyebrow}</span><strong>{section.title}</strong></div></div></section>
+        return <section className="gifting-section" key={section.id}><div className="gifting-copy"><p className="eyebrow">{sectionEyebrow}</p><h2>{sectionTitle}</h2><p className="gifting-intro">{sectionCopy}</p><div className="gifting-links">{section.items.map((item) => <a href={item.href} key={item.number + item.title} onClick={(event) => { if (item.href.startsWith('/')) { event.preventDefault(); navigate(item.href) } }}><span className="gift-number">{item.number}</span><span className="gift-link-copy"><strong>{localize(item.title, language)}</strong><small>{localize(item.copy, language)}</small></span><ChevronRight size={17} /></a>)}</div><a className="gifting-cta" href={section.href || '/collections/all'} onClick={(event) => { if ((section.href || '/collections/all').startsWith('/')) { event.preventDefault(); navigate(section.href || '/collections/all') } }}>{localize(section.action, language)} <ArrowRight size={15} /></a></div><div className="gifting-visual"><picture>{section.mobileImage && <source media="(max-width: 820px)" srcSet={section.mobileImage} />}<img src={sectionImage} alt={section.imageAlt} loading="lazy" /></picture><div className="gifting-image-caption"><span>{sectionEyebrow}</span><strong>{sectionTitle}</strong></div></div></section>
       case 'features':
-        return <section className="section promise-section" key={section.id}><div className="section-heading"><p>{section.eyebrow}</p><h2>{section.title}</h2></div><div className="promise-grid">{section.items.map((item) => <article key={item.number + item.title}><span>{item.number}</span><h3>{item.title}</h3><p>{item.copy}</p></article>)}</div></section>
+        return <section className="section promise-section" key={section.id}><div className="section-heading"><p>{sectionEyebrow}</p><h2>{sectionTitle}</h2></div><div className="promise-grid">{section.items.map((item) => <article key={item.number + item.title}><span>{item.number}</span><h3>{localize(item.title, language)}</h3><p>{localize(item.copy, language)}</p></article>)}</div></section>
       case 'store':
-        return <section className="store-section" key={section.id}><picture>{section.mobileImage && <source media="(max-width: 820px)" srcSet={section.mobileImage} />}<img src={sectionImage} alt={section.imageAlt} loading="lazy" /></picture><div className="store-card"><p className="eyebrow">{section.eyebrow}</p><h2>{section.title}</h2><p>{section.copy}</p>{sectionAction}</div></section>
+        return <section className="store-section" key={section.id}><picture>{section.mobileImage && <source media="(max-width: 820px)" srcSet={section.mobileImage} />}<img src={sectionImage} alt={section.imageAlt} loading="lazy" /></picture><div className="store-card"><p className="eyebrow">{sectionEyebrow}</p><h2>{sectionTitle}</h2><p>{sectionCopy}</p>{sectionAction}</div></section>
       case 'story':
-        return <section className="story-section" id="story" key={section.id}><div className="story-image"><img src={sectionImage} alt={section.imageAlt} loading="lazy" /></div><div className="story-copy"><p className="eyebrow">{section.eyebrow}</p><h2>{section.title}</h2><p>{section.copy}</p>{sectionAction}</div></section>
+        return <section className="story-section" id="story" key={section.id}><div className="story-image"><img src={sectionImage} alt={section.imageAlt} loading="lazy" /></div><div className="story-copy"><p className="eyebrow">{sectionEyebrow}</p><h2>{sectionTitle}</h2><p>{sectionCopy}</p>{sectionAction}</div></section>
       case 'benefits': {
         const icons = { gem: Gem, ruler: Ruler, briefcase: BriefcaseBusiness, gift: Gift, heart: Heart }
-        return <section className="benefits-section" aria-label={section.eyebrow} key={section.id}>{section.items.map((item) => {
+        return <section className="benefits-section" aria-label={sectionEyebrow} key={section.id}>{section.items.map((item) => {
           const Icon = icons[item.number as keyof typeof icons] ?? Gem
-          return <article key={item.number + item.title}><Icon size={25} strokeWidth={1.3} aria-hidden="true" /><h3>{item.title}</h3><p>{item.copy}</p></article>
+          return <article key={item.number + item.title}><Icon size={25} strokeWidth={1.3} aria-hidden="true" /><h3>{localize(item.title, language)}</h3><p>{localize(item.copy, language)}</p></article>
         })}</section>
       }
       case 'newsletter':
-        return <section className="newsletter-section" key={section.id}><p className="eyebrow">{section.eyebrow}</p><h2>{section.title}</h2>{subscribed ? <p className="success-message" role="status">{newsletterMessage}</p> : <form onSubmit={submitNewsletter} noValidate><label className="sr-only" htmlFor="newsletter-email">Email address</label><input id="newsletter-email" type="email" required placeholder="Email address" value={email} onChange={(event) => setEmail(event.target.value)} /><button type="submit">{section.action || 'SUBSCRIBE'} <ArrowRight size={15} /></button></form>}{!subscribed && newsletterMessage && <p className="success-message" role="status">{newsletterMessage}</p>}</section>
+        return <section className="newsletter-section" key={section.id}><p className="eyebrow">{sectionEyebrow}</p><h2>{sectionTitle}</h2>{subscribed ? <p className="success-message" role="status">{newsletterMessage}</p> : <form onSubmit={submitNewsletter} noValidate><label className="sr-only" htmlFor="newsletter-email">{t('email')}</label><input id="newsletter-email" type="email" required placeholder={t('email')} value={email} onChange={(event) => setEmail(event.target.value)} /><button type="submit">{localize(section.action || 'SUBSCRIBE', language)} <ArrowRight size={15} /></button></form>}{!subscribed && newsletterMessage && <p className="success-message" role="status">{newsletterMessage}</p>}</section>
       case 'custom':
-        return <section className="website-custom-section" key={section.id}>{sectionImage && <picture>{section.mobileImage && <source media="(max-width: 820px)" srcSet={section.mobileImage} />}<img src={sectionImage} alt={section.imageAlt} loading="lazy" /></picture>}<div><p className="eyebrow">{section.eyebrow}</p><h2>{section.title}</h2><p>{section.copy}</p>{sectionAction}</div></section>
+        return <section className="website-custom-section" key={section.id}>{sectionImage && <picture>{section.mobileImage && <source media="(max-width: 820px)" srcSet={section.mobileImage} />}<img src={sectionImage} alt={section.imageAlt} loading="lazy" /></picture>}<div><p className="eyebrow">{sectionEyebrow}</p><h2>{sectionTitle}</h2><p>{sectionCopy}</p>{sectionAction}</div></section>
     }
   }
 
@@ -354,7 +357,7 @@ function Storefront() {
   return (
     <>
       <div className="announcement" role="region" aria-label="Announcements">
-        <p key={announcement}>{siteContent.announcements[announcement % siteContent.announcements.length]}</p>
+        <p key={announcement}>{localize(siteContent.announcements[announcement % siteContent.announcements.length], language)}</p>
       </div>
       <div className="localization-strip">
         <p>{t('indicativePrices')} {rateStatus === 'loading' ? t('ratesLoading') : rateStatus === 'fallback' ? t('ratesFallback') : rateStatus === 'unavailable' ? t('ratesUnavailable') : ''}</p>
@@ -461,9 +464,9 @@ function Storefront() {
               </picture>
               <div className="hero-shade" />
               <div className="hero-content">
-                <p className="eyebrow">{slide.eyebrow}</p>
-                <h1>{slide.title}</h1>
-                <p className="hero-copy">{slide.copy}</p>
+                <p className="eyebrow">{localize(slide.eyebrow, language)}</p>
+                <h1>{localize(slide.title, language)}</h1>
+                <p className="hero-copy">{localize(slide.copy, language)}</p>
                 <div className="hero-buttons">
                   <a
                     className="button button-dark"
@@ -471,7 +474,7 @@ function Storefront() {
                     onClick={(event) => { event.preventDefault(); navigate(slide.href) }}
                     tabIndex={index === activeHeroIndex ? 0 : -1}
                   >
-                    {slide.action} <ArrowRight size={15} />
+                    {localize(slide.action, language)} <ArrowRight size={15} />
                   </a>
                 </div>
               </div>
@@ -488,7 +491,7 @@ function Storefront() {
         <div className="footer-main">
           <div className="footer-brand">
             <a className="wordmark footer-wordmark" href="/" aria-label={`${brand.name} home`} onClick={(event) => { event.preventDefault(); navigate('/') }}><img className="brand-logo" src={brand.logo} alt="" /></a>
-            <p>{brand.description}</p>
+            <p>{localize(brand.description, language)}</p>
             <div className="socials">
               {[
                 { name: 'Instagram', platform: 'instagram' as const, href: brand.socialLinks.instagram },
@@ -502,15 +505,15 @@ function Storefront() {
             </div>
           </div>
           {siteContent.footer.columns.map((column) => <div className="footer-links" key={column.heading}>
-            <h3>{column.heading}</h3>{column.links.map(({ label, path }) => <a href={path} key={`${label}-${path}`} onClick={(event) => {
+            <h3>{localize(column.heading, language)}</h3>{column.links.map(({ label, path }) => <a href={path} key={`${label}-${path}`} onClick={(event) => {
               if (path.startsWith('/')) {
                 event.preventDefault()
                 navigate(path)
               }
-            }}>{label}</a>)}
+            }}>{localize(label, language)}</a>)}
           </div>)}
         </div>
-        <div className="footer-bottom"><p>{siteContent.footer.copyright}</p><p>{brand.contactAddress} · {brand.contactPhone}</p></div>
+        <div className="footer-bottom"><p>{localize(siteContent.footer.copyright, language)}</p><p>{localize(brand.contactAddress, language)} · {localize(brand.contactPhone, language)}</p></div>
       </footer>
 
       {searchOpen && (
